@@ -9,6 +9,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
+import { useLang } from '../lib/i18n';
 import type { FlattenedPhoto } from '../lib/types';
 import { DriveImage } from './DriveImage';
 
@@ -35,6 +36,8 @@ export function Lightbox({
   const pointerStartX = useRef<number | null>(null);
   const panOrigin = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
+  const [lang] = useLang();
+  const isEs = lang === 'es';
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [showHud, setShowHud] = useState(true);
@@ -162,7 +165,7 @@ export function Lightbox({
                 type="button"
                 onClick={() => onToggleFavorite(photo.id)}
                 aria-pressed={isFav}
-                aria-label={isFav ? 'Quitar de favoritas' : 'Añadir a favoritas'}
+                aria-label={isFav ? (isEs ? 'Quitar de favoritas' : 'Remove from favorites') : isEs ? 'Añadir a favoritas' : 'Add to favorites'}
                 className={`hud-label flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[3px] border px-3 transition-colors ${
                   isFav
                     ? 'border-[#2d81ff] bg-[#2d81ff] text-white'
@@ -170,7 +173,7 @@ export function Lightbox({
                 }`}
               >
                 <Heart size={13} strokeWidth={1.75} fill={isFav ? 'currentColor' : 'none'} aria-hidden="true" />
-                <span className="hidden sm:inline">{isFav ? 'Favorita' : 'Favorita'}</span>
+                <span className="hidden sm:inline">{isEs ? 'Favorita' : 'Favorite'}</span>
               </button>
 
               <button
@@ -185,7 +188,7 @@ export function Lightbox({
               <button
                 type="button"
                 onClick={() => dialogRef.current?.close()}
-                aria-label="Cerrar visor"
+                aria-label={isEs ? 'Cerrar visor' : 'Close viewer'}
                 autoFocus
                 className="flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#1e1f22] text-[#f2f1ee] hover:border-white/40 hover:bg-white/10"
               >
@@ -234,7 +237,7 @@ export function Lightbox({
                 <button
                   type="button"
                   onClick={() => onChangeIndex((activeIndex - 1 + photos.length) % photos.length)}
-                  aria-label="Foto anterior"
+                  aria-label={isEs ? 'Foto anterior' : 'Previous photo'}
                   className="absolute left-3 top-1/2 -translate-y-1/2 flex h-10 w-10 cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#101014]/85 text-[#f2f1ee] backdrop-blur hover:border-white/40 hover:bg-[#1e1f22]"
                 >
                   <ChevronLeft size={18} strokeWidth={1.75} />
@@ -242,7 +245,7 @@ export function Lightbox({
                 <button
                   type="button"
                   onClick={() => onChangeIndex((activeIndex + 1) % photos.length)}
-                  aria-label="Siguiente foto"
+                  aria-label={isEs ? 'Siguiente foto' : 'Next photo'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 flex h-10 w-10 cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#101014]/85 text-[#f2f1ee] backdrop-blur hover:border-white/40 hover:bg-[#1e1f22]"
                 >
                   <ChevronRight size={18} strokeWidth={1.75} />
@@ -259,7 +262,7 @@ export function Lightbox({
                   {photo.width} × {photo.height} PX
                 </span>
                 <span className="hud-label hidden text-white/35 md:inline">
-                  ←/→ NAVEGAR · F FAVORITA · +/- ZOOM · ESC CERRAR
+                  {isEs ? '←/→ NAVEGAR · F FAVORITA · +/- ZOOM · ESC CERRAR' : '←/→ NAVIGATE · F FAVORITE · +/- ZOOM · ESC CLOSE'}
                 </span>
               </div>
 
@@ -273,7 +276,7 @@ export function Lightbox({
                       return next;
                     })
                   }
-                  aria-label="Alejar zoom"
+                  aria-label={isEs ? 'Alejar zoom' : 'Zoom out'}
                   className="flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#1e1f22] text-[#f2f1ee] hover:border-white/40"
                 >
                   <Minus size={13} />
@@ -282,7 +285,7 @@ export function Lightbox({
                 <button
                   type="button"
                   onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.5).toFixed(1))))}
-                  aria-label="Acercar zoom"
+                  aria-label={isEs ? 'Acercar zoom' : 'Zoom in'}
                   className="flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#1e1f22] text-[#f2f1ee] hover:border-white/40"
                 >
                   <Plus size={13} />
@@ -294,7 +297,7 @@ export function Lightbox({
                       setZoom(1);
                       setOffset({ x: 0, y: 0 });
                     }}
-                    aria-label="Restablecer zoom"
+                    aria-label={isEs ? 'Restablecer zoom' : 'Reset zoom'}
                     className="ml-1 flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#1e1f22] text-[#f2f1ee] hover:border-white/40"
                   >
                     <RotateCcw size={12} />

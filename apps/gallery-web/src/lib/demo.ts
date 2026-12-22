@@ -2,16 +2,16 @@ import type { GalleryManifest } from './types';
 
 export const DEMO_MANIFEST: GalleryManifest = {
   version: '1.0',
-  title: 'Valeria & Mateo — Archivo Editorial',
+  title: 'Valeria & Mateo — Editorial Archive',
   date: '2026-10-18',
   provider: 'demo',
   cover_id: 'GC-001',
-  photographer: 'Estudio GalleryCraft',
+  photographer: 'GalleryCraft Studio',
   description:
-    'Galería de demostración sin servidor ni base de datos. Todas las miniaturas se sirven en modo DEMO; enlaza tu propio gallery.json de Google Drive o Cloudflare R2 desde "Cargar".',
+    'Built-in zero-server demo gallery. Link your own Google Drive folder from /studio.',
   sections: [
     {
-      name: 'Ceremonia',
+      name: 'Gallery',
       photos: [
         {
           id: 'GC-001',
@@ -20,7 +20,7 @@ export const DEMO_MANIFEST: GalleryManifest = {
           download_url: '/demo/01_courtyard_light.svg',
           width: 1600,
           height: 1067,
-          alt: 'Patio de piedra arquitectónica con luz lateral al atardecer',
+          alt: 'Architectural stone courtyard in late-afternoon side light',
         },
         {
           id: 'GC-002',
@@ -29,7 +29,7 @@ export const DEMO_MANIFEST: GalleryManifest = {
           download_url: '/demo/02_spiral_travertine.svg',
           width: 1067,
           height: 1600,
-          alt: 'Escalera de caracol en travertino con lucernario cenital',
+          alt: 'Travertine spiral staircase under overhead skylight',
         },
         {
           id: 'GC-003',
@@ -38,13 +38,26 @@ export const DEMO_MANIFEST: GalleryManifest = {
           download_url: '/demo/03_arch_window.svg',
           width: 1600,
           height: 1067,
-          alt: 'Ventanal en arco proyectando haz de luz fría sobre suelo oscuro',
+          alt: 'Arched window casting cool light across a dark floor',
         },
-      ],
-    },
-    {
-      name: 'Retratos & Detalles',
-      photos: [
+        {
+          id: 'GC-010',
+          filename: 'IMG_010_colonnade_shadow.svg',
+          thumb_url: '/demo/10_colonnade_shadow.svg',
+          download_url: '/demo/10_colonnade_shadow.svg',
+          width: 1600,
+          height: 1067,
+          alt: 'Brutalist colonnade with warm diagonal shadows',
+        },
+        {
+          id: 'GC-011',
+          filename: 'IMG_011_glass_atrium.svg',
+          thumb_url: '/demo/11_glass_atrium.svg',
+          download_url: '/demo/11_glass_atrium.svg',
+          width: 1067,
+          height: 1600,
+          alt: 'Vertical glass skylight and steel grid',
+        },
         {
           id: 'GC-004',
           filename: 'IMG_004_orchid_chiaroscuro.svg',
@@ -52,7 +65,7 @@ export const DEMO_MANIFEST: GalleryManifest = {
           download_url: '/demo/04_orchid_chiaroscuro.svg',
           width: 1067,
           height: 1600,
-          alt: 'Ramo minimalista de orquídeas en claroscuro',
+          alt: 'Minimalist orchid study in chiaroscuro',
         },
         {
           id: 'GC-006',
@@ -61,7 +74,7 @@ export const DEMO_MANIFEST: GalleryManifest = {
           download_url: '/demo/06_basalt_rings.svg',
           width: 1067,
           height: 1600,
-          alt: 'Alianzas cepilladas sobre losa de basalto oscuro',
+          alt: 'Brushed rings on dark basalt slab',
         },
         {
           id: 'GC-008',
@@ -70,13 +83,35 @@ export const DEMO_MANIFEST: GalleryManifest = {
           download_url: '/demo/08_monolith_portrait.svg',
           width: 1067,
           height: 1600,
-          alt: 'Silueta arquitectónica junto a monolito negro y luz rasante',
+          alt: 'Architectural silhouette beside a black monolith',
         },
-      ],
-    },
-    {
-      name: 'Recepción',
-      photos: [
+        {
+          id: 'GC-012',
+          filename: 'IMG_012_eclipse_mirror.svg',
+          thumb_url: '/demo/12_eclipse_mirror.svg',
+          download_url: '/demo/12_eclipse_mirror.svg',
+          width: 1067,
+          height: 1600,
+          alt: 'Dark water mirror reflecting a silver eclipse',
+        },
+        {
+          id: 'GC-014',
+          filename: 'IMG_014_monochrome_steps.svg',
+          thumb_url: '/demo/14_monochrome_steps.svg',
+          download_url: '/demo/14_monochrome_steps.svg',
+          width: 1067,
+          height: 1600,
+          alt: 'Monochrome steps bathed in raking light',
+        },
+        {
+          id: 'GC-016',
+          filename: 'IMG_016_silk_drape.svg',
+          thumb_url: '/demo/16_silk_drape.svg',
+          download_url: '/demo/16_silk_drape.svg',
+          width: 1067,
+          height: 1600,
+          alt: 'Sculptural ivory drape against obsidian',
+        },
         {
           id: 'GC-005',
           filename: 'IMG_005_pavilion_dusk.svg',
@@ -84,7 +119,7 @@ export const DEMO_MANIFEST: GalleryManifest = {
           download_url: '/demo/05_pavilion_dusk.svg',
           width: 1600,
           height: 1067,
-          alt: 'Mesa larga en pabellón de cristal iluminada con velas al anochecer',
+          alt: 'Long table in a candlelit glass pavilion at dusk',
         },
         {
           id: 'GC-007',
@@ -93,7 +128,7 @@ export const DEMO_MANIFEST: GalleryManifest = {
           download_url: '/demo/07_terrace_bokeh.svg',
           width: 1600,
           height: 1067,
-          alt: 'Terraza nocturna con luces cálidas y reflejo cobalto',
+          alt: 'Evening terrace with warm bokeh and cobalt reflection',
         },
         {
           id: 'GC-009',
@@ -102,7 +137,25 @@ export const DEMO_MANIFEST: GalleryManifest = {
           download_url: '/demo/09_horizon_cobalt.svg',
           width: 1600,
           height: 1067,
-          alt: 'Horizonte marino en azul cobalto con luna sobre el agua',
+          alt: 'Cobalt sea horizon with moon over water',
+        },
+        {
+          id: 'GC-013',
+          filename: 'IMG_013_candle_horizon.svg',
+          thumb_url: '/demo/13_candle_horizon.svg',
+          download_url: '/demo/13_candle_horizon.svg',
+          width: 1600,
+          height: 1067,
+          alt: 'Minimalist row of warm candles in twilight',
+        },
+        {
+          id: 'GC-015',
+          filename: 'IMG_015_prism_corridor.svg',
+          thumb_url: '/demo/15_prism_corridor.svg',
+          download_url: '/demo/15_prism_corridor.svg',
+          width: 1600,
+          height: 1067,
+          alt: 'Dark corridor with cobalt slit light at the end',
         },
       ],
     },

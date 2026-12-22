@@ -1,5 +1,6 @@
 import React from 'react';
-import { formatGalleryDateEs, resolveHeroLayout } from '../lib/hero';
+import { formatGalleryDate, resolveHeroLayout } from '../lib/hero';
+import { useLang } from '../lib/i18n';
 import type { GalleryManifest, GalleryPhoto } from '../lib/types';
 import { DriveImage } from './DriveImage';
 
@@ -14,7 +15,7 @@ interface GalleryHeroProps {
 /**
  * Renders the gallery cover/hero according to `manifest.hero_layout`.
  * Defaults to `center`: full-bleed photograph, centered uppercase title,
- * date, outlined "VER GALERÍA" CTA, and photographer credit near the bottom.
+ * date, outlined "VIEW GALLERY" CTA, and photographer credit near the bottom.
  */
 export function GalleryHero({
   manifest,
@@ -23,9 +24,12 @@ export function GalleryHero({
   onViewGallery,
   onOpenCover,
 }: GalleryHeroProps) {
+  const [lang] = useLang();
+  const isEs = lang === 'es';
   const layout = resolveHeroLayout(manifest.hero_layout);
-  const formattedDate = formatGalleryDateEs(manifest.date).toUpperCase();
+  const formattedDate = formatGalleryDate(manifest.date, lang).toUpperCase();
   const studioLabel = (manifest.photographer ?? '').trim();
+  const viewGalleryLabel = isEs ? 'Ver galería' : 'View Gallery';
 
   if (layout === 'split') {
     return (
@@ -37,7 +41,9 @@ export function GalleryHero({
                 <span className="hud-label rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2 py-1 text-[var(--accent-ink)]">
                   {formattedDate}
                 </span>
-                <span className="hud-label text-[var(--faint)]">{photoCount} FOTOS</span>
+                <span className="hud-label text-[var(--faint)]">
+                  {photoCount} {isEs ? 'FOTOS' : 'PHOTOS'}
+                </span>
               </div>
               <h1 className="font-display text-3xl leading-[1.06] text-[var(--ink-strong)] sm:text-4xl lg:text-[46px]">
                 {manifest.title}
@@ -50,7 +56,7 @@ export function GalleryHero({
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--line)] pt-5">
               {studioLabel ? (
                 <div>
-                  <p className="hud-label text-[var(--faint)]">Fotografía / Estudio</p>
+                  <p className="hud-label text-[var(--faint)]">{isEs ? 'Fotografía / Estudio' : 'Photography / Studio'}</p>
                   <p className="mt-1 text-sm font-medium text-[var(--ink-strong)]">{studioLabel}</p>
                 </div>
               ) : (
@@ -61,7 +67,7 @@ export function GalleryHero({
                 onClick={onViewGallery}
                 className="hud-label h-[38px] cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[var(--invert-fg)] transition-opacity hover:opacity-90"
               >
-                Ver galería
+                {viewGalleryLabel}
               </button>
             </div>
           </div>
@@ -71,7 +77,7 @@ export function GalleryHero({
               <button
                 type="button"
                 onClick={onOpenCover ?? onViewGallery}
-                aria-label={`Abrir portada ${coverPhoto.filename}`}
+                aria-label={`${isEs ? 'Abrir portada' : 'Open cover'} ${coverPhoto.filename}`}
                 className="group relative block h-[52svh] w-full cursor-pointer overflow-hidden border-0 bg-[var(--sunken)] p-0 lg:h-full"
               >
                 <DriveImage
@@ -124,7 +130,7 @@ export function GalleryHero({
             onClick={onViewGallery}
             className="hud-label mt-5 h-[40px] cursor-pointer rounded-[2px] border border-[var(--line-strong)] bg-transparent px-6 text-[var(--ink-strong)] transition-colors hover:bg-[var(--invert-bg)] hover:text-[var(--invert-fg)]"
           >
-            Ver galería
+            {viewGalleryLabel}
           </button>
           {studioLabel ? (
             <p className="hud-label mt-5 text-[10px] text-[var(--faint)]">{studioLabel}</p>
@@ -134,7 +140,6 @@ export function GalleryHero({
     );
   }
 
-  // Full-bleed photographic covers: center (default), left, frame, editorial
   const coverImage = coverPhoto ? (
     <DriveImage
       src={coverPhoto.thumb_url}
@@ -155,7 +160,7 @@ export function GalleryHero({
       onClick={onViewGallery}
       className="hud-label mt-5 h-[40px] cursor-pointer rounded-[2px] border border-white/80 bg-[#0a0a0c]/30 px-6 text-[11px] text-white backdrop-blur-[2px] transition-colors hover:bg-white hover:text-[#0b0b0c]"
     >
-      Ver galería
+      {viewGalleryLabel}
     </button>
   );
 
@@ -185,10 +190,7 @@ export function GalleryHero({
     return (
       <section className="relative flex h-[calc(100dvh-var(--topbar-h))] min-h-[500px] w-full items-center justify-center overflow-hidden bg-[#060607] p-4 sm:p-7">
         {coverImage}
-        <div
-          className="pointer-events-none absolute inset-0 bg-[#060607]/40"
-          aria-hidden="true"
-        />
+        <div className="pointer-events-none absolute inset-0 bg-[#060607]/40" aria-hidden="true" />
         <div className="relative z-10 flex h-full w-full flex-col items-center justify-center border border-white/75 px-6 text-center">
           <h1 className="font-display max-w-3xl text-3xl uppercase leading-[1.05] tracking-[0.06em] text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.55)] sm:text-5xl lg:text-6xl">
             {manifest.title}
@@ -232,7 +234,7 @@ export function GalleryHero({
     );
   }
 
-  // DEFAULT: 'center' (matches the user's preferred cover design)
+  // DEFAULT: 'center'
   return (
     <section className="relative flex h-[calc(100dvh-var(--topbar-h))] min-h-[500px] w-full flex-col items-center justify-center overflow-hidden bg-[#060607] px-6 text-center">
       {coverImage}

@@ -13,7 +13,7 @@ const {
 ---
 
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -25,6 +25,10 @@ const {
         if (meta) {
           // Default to ArtCraft "Viewport" dark aesthetic on first visit when no preference is stored
           meta.content = stored === 'light' || stored === 'dark' || stored === 'light dark' ? stored : 'dark';
+        }
+        var storedLang = localStorage.getItem('gallerycraft-lang');
+        if (storedLang === 'es' || storedLang === 'en') {
+          document.documentElement.lang = storedLang;
         }
       } catch (e) {}
     </script>

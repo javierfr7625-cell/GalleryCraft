@@ -1,5 +1,6 @@
 import React from 'react';
 import { Download, Heart, Mail, MessageCircle, Trash2 } from 'lucide-react';
+import { useLang } from '../lib/i18n';
 
 interface FavoritesBarProps {
   count: number;
@@ -20,18 +21,20 @@ export function FavoritesBar({
   onExportEmail,
   onClear,
 }: FavoritesBarProps) {
+  const [lang] = useLang();
+  const isEs = lang === 'es';
   if (count === 0) return null;
 
   return (
     <aside
-      aria-label="Selección de favoritas"
+      aria-label={isEs ? 'Selección de favoritas' : 'Favorites selection'}
       className="fixed bottom-4 left-1/2 z-20 w-[min(94vw,860px)] -translate-x-1/2 border border-[var(--line-strong)] bg-[var(--panel)]/95 px-4 py-3 shadow-[var(--shadow-overlay)] backdrop-blur-md"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="flex h-7 items-center gap-1.5 rounded-[3px] bg-[var(--accent)] px-2.5 hud-label text-white">
             <Heart size={12} fill="currentColor" aria-hidden="true" />
-            {count} {count === 1 ? 'SELECCIONADA' : 'SELECCIONADAS'}
+            {count} {isEs ? (count === 1 ? 'SELECCIONADA' : 'SELECCIONADAS') : 'SELECTED'}
           </span>
 
           <button
@@ -44,7 +47,7 @@ export function FavoritesBar({
                 : 'border-[var(--line)] bg-[var(--controls)] text-[var(--ink)] hover:border-[var(--line-strong)]'
             }`}
           >
-            {onlyFavorites ? 'Ver todas' : 'Solo favoritas'}
+            {onlyFavorites ? (isEs ? 'Ver todas' : 'Show all') : isEs ? 'Solo favoritas' : 'Favorites only'}
           </button>
         </div>
 
@@ -55,7 +58,7 @@ export function FavoritesBar({
             className="hud-label flex h-[32px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3 text-[var(--ink)] hover:border-[var(--line-strong)] hover:bg-[var(--wash-hover)]"
           >
             <Download size={13} aria-hidden="true" />
-            Descargar ({count})
+            {isEs ? 'Descargar' : 'Download'} ({count})
           </button>
 
           <button
@@ -70,7 +73,7 @@ export function FavoritesBar({
           <button
             type="button"
             onClick={onExportEmail}
-            aria-label="Exportar favoritas por correo"
+            aria-label={isEs ? 'Exportar favoritas por correo' : 'Export favorites via email'}
             className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--ink)] hover:border-[var(--line-strong)]"
           >
             <Mail size={13} />
@@ -79,7 +82,7 @@ export function FavoritesBar({
           <button
             type="button"
             onClick={onClear}
-            aria-label="Limpiar selección de favoritas"
+            aria-label={isEs ? 'Limpiar selección de favoritas' : 'Clear favorites selection'}
             className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--muted)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
           >
             <Trash2 size={13} />

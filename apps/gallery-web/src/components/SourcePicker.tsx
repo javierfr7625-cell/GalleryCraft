@@ -1,5 +1,6 @@
 import React from 'react';
 import { Cloud, Database, FolderArchive } from 'lucide-react';
+import { useLang } from '../lib/i18n';
 
 export type SourceId = 'gdrive' | 'r2' | 'onedrive' | 'dropbox';
 
@@ -25,6 +26,7 @@ interface SourceDef {
   id: SourceId;
   name: string;
   description: string;
+  descriptionEs: string;
   available: boolean;
   icon: React.ReactNode;
 }
@@ -33,36 +35,47 @@ const SOURCES: SourceDef[] = [
   {
     id: 'gdrive',
     name: 'Google Drive',
-    description: 'Conecta tu cuenta y elige carpeta',
+    description: 'Connect your account and pick a folder',
+    descriptionEs: 'Conecta tu cuenta y elige carpeta',
     available: true,
     icon: <GoogleDriveIcon />,
   },
   {
     id: 'r2',
     name: 'Cloudflare R2 / S3',
-    description: 'Buckets sin límites de cuota',
+    description: 'Zero-egress object storage buckets',
+    descriptionEs: 'Buckets sin límites de cuota',
     available: false,
     icon: <Database size={20} strokeWidth={1.6} className="text-[var(--faint)]" aria-hidden="true" />,
   },
   {
     id: 'onedrive',
     name: 'OneDrive',
-    description: 'Carpetas de Microsoft 365',
+    description: 'Microsoft 365 shared folders',
+    descriptionEs: 'Carpetas de Microsoft 365',
     available: false,
     icon: <Cloud size={20} strokeWidth={1.6} className="text-[var(--faint)]" aria-hidden="true" />,
   },
   {
     id: 'dropbox',
     name: 'Dropbox',
-    description: 'Enlaces compartidos de Dropbox',
+    description: 'Shared Dropbox photo folders',
+    descriptionEs: 'Enlaces compartidos de Dropbox',
     available: false,
     icon: <FolderArchive size={20} strokeWidth={1.6} className="text-[var(--faint)]" aria-hidden="true" />,
   },
 ];
 
 export function SourcePicker({ selected, onSelect }: SourcePickerProps) {
+  const [lang] = useLang();
+  const isEs = lang === 'es';
+
   return (
-    <div role="radiogroup" aria-label="Elige tu fuente de fotos" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+    <div
+      role="radiogroup"
+      aria-label={isEs ? 'Elige tu fuente de fotos' : 'Choose your photo source'}
+      className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+    >
       {SOURCES.map((source) => {
         const isSelected = selected === source.id;
         return (
@@ -90,14 +103,16 @@ export function SourcePicker({ selected, onSelect }: SourcePickerProps) {
                     : 'border-[var(--line)] text-[var(--faint)]'
                 }`}
               >
-                {source.available ? 'DISPONIBLE' : 'PRÓXIMAMENTE'}
+                {source.available ? (isEs ? 'DISPONIBLE' : 'AVAILABLE') : isEs ? 'PRÓXIMAMENTE' : 'COMING SOON'}
               </span>
             </div>
             <div>
               <p className={`text-sm font-medium ${source.available ? 'text-[var(--ink-strong)]' : 'text-[var(--muted)]'}`}>
                 {source.name}
               </p>
-              <p className="mt-0.5 text-[11px] leading-snug text-[var(--faint)]">{source.description}</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-[var(--faint)]">
+                {isEs ? source.descriptionEs : source.description}
+              </p>
             </div>
           </button>
         );

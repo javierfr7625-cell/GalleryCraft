@@ -7,7 +7,9 @@ import {
   LayoutGrid,
   Share2,
 } from 'lucide-react';
+import { DEMO_MANIFEST } from '../lib/demo';
 import { loadFavorites, saveFavorites } from '../lib/favorites';
+import { useLang } from '../lib/i18n';
 import { fetchGalleryBySlug, fetchManifest } from '../lib/providers';
 import { findCoverPhoto, flattenPhotos, galleryKey } from '../lib/schema';
 import { encodeShortLink } from '../lib/shortlink';
@@ -29,19 +31,26 @@ import { TopBar } from './TopBar';
 
 type LayoutMode = 'grid' | 'masonry';
 
-export function GalleryApp() {
-  const [manifest, setManifest] = useState<GalleryManifest | null>(null);
-  const [sourceId, setSourceId] = useState('');
-  const [sourceBadge, setSourceBadge] = useState<string>('');
+interface GalleryAppProps {
+  demoMode?: boolean;
+}
+
+export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
+  const [lang] = useLang();
+  const isEs = lang === 'es';
+  const [manifest, setManifest] = useState<GalleryManifest | null>(demoMode ? DEMO_MANIFEST : null);
+  const [sourceId, setSourceId] = useState(demoMode ? 'ejemplo' : '');
+  const [sourceBadge, setSourceBadge] = useState<string>(demoMode ? 'DEMO' : '');
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [galleryActive, setGalleryActive] = useState(false);
+  const [galleryActive, setGalleryActive] = useState(demoMode);
 
   const [activeSection, setActiveSection] = useState<string>('ALL');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [layout, setLayout] = useState<LayoutMode>('masonry');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
@@ -92,8 +101,19 @@ export function GalleryApp() {
     [showToast]
   );
 
-  // Hydrate from D1 short slug (?s=), compact token (?g=), or legacy (?id=) on mount
+  // Hydrate from demoMode, D1 short slug (?s=), compact token (?g=), or legacy (?id=) on mount
   useEffect(() => {
+    const pathname = window.location.pathname.replace(/\/+$/, '');
+    if (demoMode || pathname === '/g/ejemplo') {
+      setManifest(DEMO_MANIFEST);
+      setSourceId('ejemplo');
+      setSourceBadge('DEMO');
+      setGalleryActive(true);
+      setActiveSection('ALL');
+      setOnlyFavorites(false);
+      return;
+    }
+
     const params = new URLSearchParams(window.location.search);
     const slugParam = params.get('s')?.trim();
     if (slugParam) {
@@ -109,6 +129,14 @@ export function GalleryApp() {
           setOnlyFavorites(false);
         })
         .catch((err) => {
+          if (slugParam.toLowerCase() === 'ejemplo') {
+            setManifest(DEMO_MANIFEST);
+            setSourceId('ejemplo');
+            setSourceBadge('DEMO');
+            setGalleryActive(true);
+            setLoadError(null);
+            return;
+          }
           setGalleryActive(false);
           setLoadError(err instanceof Error ? err.message : 'No se pudo cargar la galería.');
         })
@@ -126,12 +154,37 @@ export function GalleryApp() {
         // Error banner is shown inline; fallback remains visible
       });
     }
-  }, [loadRemoteById]);
+  }, [demoMode, loadRemoteById]);
 
   // Restore favorites for current gallery
   useEffect(() => {
     setFavorites(loadFavorites(storageKey));
   }, [storageKey]);
+
+  // Auto-hide main header when scrolling down inside an active gallery; reveal when scrolling up or at top
+  useEffect(() => {
+    if (!galleryActive) {
+      setHeaderHidden(false);
+      return;
+    }
+
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const delta = y - lastY;
+      if (y < 64) {
+        setHeaderHidden(false);
+      } else if (delta > 10 && y > 120) {
+        setHeaderHidden(true);
+      } else if (delta < -14) {
+        setHeaderHidden(false);
+      }
+      lastY = y;
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [galleryActive]);
 
   const allPhotos = useMemo(() => (manifest ? flattenPhotos(manifest) : []), [manifest]);
   const coverPhoto = useMemo(() => (manifest ? findCoverPhoto(manifest) : null), [manifest]);
@@ -240,7 +293,9 @@ export function GalleryApp() {
       <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)]">
         <TopBar activeRoute="gallery" onOpenSource={() => setSourceModalOpen(true)} />
         <main className="mx-auto max-w-[960px] px-4 py-16 text-center">
-          <p className="hud-label text-[var(--accent-ink)]">Cargando galería...</p>
+          <p className="hud-label text-[var(--accent-ink)]">
+            {isEs ? 'Cargando galería...' : 'Loading gallery...'}
+          </p>
         </main>
       </div>
     );
@@ -251,6 +306,7 @@ export function GalleryApp() {
       <TopBar
         activeRoute="gallery"
         providerBadge={sourceBadge}
+        hidden={headerHidden}
         onOpenSource={() => setSourceModalOpen(true)}
         onShare={handleShareGallery}
       />
@@ -260,7 +316,7 @@ export function GalleryApp() {
           role="alert"
           className="border-b border-[var(--danger)]/40 bg-[var(--danger)]/10 px-4 py-3 text-center text-xs text-[var(--danger)] sm:px-6"
         >
-          {loadError} — Mostrando galería de respaldo.
+          {loadError} — {isEs ? 'Mostrando galería de respaldo.' : 'Showing fallback gallery.'}
         </div>
       ) : null}
 
@@ -277,7 +333,11 @@ export function GalleryApp() {
         />
 
         {/* Sleek Gallery Header & Controls Bar */}
-        <div className="sticky top-[56px] z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur-md">
+        <div
+          className={`sticky z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur-md transition-[top] duration-200 ${
+            headerHidden ? 'top-0' : 'top-[56px]'
+          }`}
+        >
           <div className="flex w-full flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-5 sm:py-3">
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold uppercase tracking-[0.08em] text-[var(--ink-strong)] sm:text-sm">
@@ -292,7 +352,7 @@ export function GalleryApp() {
 
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               {manifest.sections.length > 1 ? (
-                <div className="mr-1 flex flex-wrap items-center gap-1" role="tablist" aria-label="Secciones de la galería">
+                <div className="mr-1 flex flex-wrap items-center gap-1" role="tablist" aria-label={isEs ? 'Secciones de la galería' : 'Gallery sections'}>
                   <button
                     type="button"
                     role="tab"
@@ -304,7 +364,7 @@ export function GalleryApp() {
                         : 'border-[var(--line)] bg-[var(--controls)] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]'
                     }`}
                   >
-                    Todas ({allPhotos.length})
+                    {isEs ? 'Todas' : 'All'} ({allPhotos.length})
                   </button>
 
                   {manifest.sections.map((section) => (
@@ -330,7 +390,7 @@ export function GalleryApp() {
                 type="button"
                 onClick={() => setOnlyFavorites((prev) => !prev)}
                 aria-pressed={onlyFavorites}
-                title="Filtrar favoritas"
+                title={isEs ? 'Filtrar favoritas' : 'Filter favorites'}
                 className={`hud-label flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[3px] border px-2.5 text-[10px] transition-colors ${
                   onlyFavorites
                     ? 'border-[var(--accent-ink)] bg-[var(--wash-selected)] text-[var(--accent-ink)]'
@@ -345,8 +405,8 @@ export function GalleryApp() {
                 <button
                   type="button"
                   onClick={handleDownloadSelected}
-                  aria-label="Descargar favoritas"
-                  title="Descargar favoritas"
+                  aria-label={isEs ? 'Descargar favoritas' : 'Download favorites'}
+                  title={isEs ? 'Descargar favoritas' : 'Download favorites'}
                   className="flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
                 >
                   <Download size={13} aria-hidden="true" />
@@ -356,8 +416,8 @@ export function GalleryApp() {
               <button
                 type="button"
                 onClick={handleShareGallery}
-                aria-label="Compartir galería"
-                title="Compartir enlace"
+                aria-label={isEs ? 'Compartir galería' : 'Share gallery'}
+                title={isEs ? 'Compartir enlace' : 'Share link'}
                 className="flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
               >
                 <Share2 size={13} aria-hidden="true" />
@@ -368,8 +428,8 @@ export function GalleryApp() {
                   type="button"
                   onClick={() => setLayout('masonry')}
                   aria-pressed={layout === 'masonry'}
-                  aria-label="Vista editorial masonry"
-                  title="Vista editorial"
+                  aria-label={isEs ? 'Vista editorial masonry' : 'Masonry editorial view'}
+                  title={isEs ? 'Vista editorial' : 'Editorial view'}
                   className={`flex h-[30px] w-[30px] cursor-pointer items-center justify-center transition-colors ${
                     layout === 'masonry'
                       ? 'bg-[var(--wash-selected)] text-[var(--ink-strong)]'
@@ -382,8 +442,8 @@ export function GalleryApp() {
                   type="button"
                   onClick={() => setLayout('grid')}
                   aria-pressed={layout === 'grid'}
-                  aria-label="Vista cuadrícula uniforme"
-                  title="Cuadrícula uniforme"
+                  aria-label={isEs ? 'Vista cuadrícula uniforme' : 'Uniform square grid'}
+                  title={isEs ? 'Cuadrícula uniforme' : 'Square grid'}
                   className={`flex h-[30px] w-[30px] cursor-pointer items-center justify-center border-l border-[var(--line)] transition-colors ${
                     layout === 'grid'
                       ? 'bg-[var(--wash-selected)] text-[var(--ink-strong)]'
@@ -401,11 +461,15 @@ export function GalleryApp() {
         <section id="gallery-grid" className="w-full scroll-mt-[118px] px-1 py-1 sm:px-1.5 sm:py-1.5">
           {loading ? (
             <div className="border-y border-[var(--line)] bg-[var(--panel)] p-12 text-center">
-              <p className="hud-label text-[var(--accent-ink)]">Cargando galería...</p>
+              <p className="hud-label text-[var(--accent-ink)]">
+                {isEs ? 'Cargando galería...' : 'Loading gallery...'}
+              </p>
             </div>
           ) : visiblePhotos.length === 0 ? (
             <div className="border-y border-[var(--line)] bg-[var(--panel)] p-12 text-center">
-              <p className="hud-label text-[var(--muted)]">Sin fotografías en este filtro</p>
+              <p className="hud-label text-[var(--muted)]">
+                {isEs ? 'Sin fotografías en este filtro' : 'No photos in this filter'}
+              </p>
               <button
                 type="button"
                 onClick={() => {
@@ -414,7 +478,7 @@ export function GalleryApp() {
                 }}
                 className="hud-label mt-4 h-[34px] cursor-pointer rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-4 text-[var(--ink-strong)]"
               >
-                Mostrar todas las fotos
+                {isEs ? 'Mostrar todas las fotos' : 'Show all photos'}
               </button>
             </div>
           ) : layout === 'masonry' ? (
@@ -456,9 +520,17 @@ export function GalleryApp() {
             <span className="hud-label text-[var(--ink-strong)]">GALLERYCRAFT v0.1</span>
             <span className="hud-label text-[var(--faint)]">ZERO-DB · ZERO-SERVER · MIT/APACHE-2.0</span>
           </div>
-          <span className="hud-label text-[var(--faint)]">
-            ALINEADO CON LA SUITE ARTCRAFT (STORYTOLD)
-          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            <a href="/privacy" className="hud-label text-[var(--faint)] no-underline hover:text-[var(--ink-strong)]">
+              {isEs ? 'Privacidad' : 'Privacy'}
+            </a>
+            <a href="/terms" className="hud-label text-[var(--faint)] no-underline hover:text-[var(--ink-strong)]">
+              {isEs ? 'Términos' : 'Terms'}
+            </a>
+            <span className="hud-label text-[var(--faint)]">
+              INSPIRED BY ARTCRAFT
+            </span>
+          </div>
         </div>
       </footer>
 

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1067" width="1600" height="1067">
+  <defs>
+    <radialGradient id="c1" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffd58a" stop-opacity="0.95"/><stop offset="45%" stop-color="#f59e0b" stop-opacity="0.32"/><stop offset="100%" stop-color="#000" stop-opacity="0"/></radialGradient>
+    <filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.68" numOctaves="3"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.065"/></feComponentTransfer></filter>
+  </defs>
+  <rect width="1600" height="1067" fill="#0b0b0e"/>
+  <rect x="0" y="650" width="1600" height="417" fill="#111216"/>
+  <line x1="0" y1="650" x2="1600" y2="650" stroke="#fff" stroke-opacity="0.1" stroke-width="2"/>
+  <circle cx="320" cy="540" r="140" fill="url(#c1)"/><rect x="308" y="555" width="24" height="95" fill="#e8e2d4"/>
+  <circle cx="580" cy="520" r="170" fill="url(#c1)"/><rect x="566" y="538" width="28" height="112" fill="#f2ede2"/>
+  <circle cx="800" cy="495" r="220" fill="url(#c1)"/><rect x="784" y="516" width="32" height="134" fill="#f6f1e6"/>
+  <circle cx="1020" cy="520" r="170" fill="url(#c1)"/><rect x="1006" y="538" width="28" height="112" fill="#f2ede2"/>
+  <circle cx="1280" cy="540" r="140" fill="url(#c1)"/><rect x="1268" y="555" width="24" height="95" fill="#e8e2d4"/>
+  <rect width="1600" height="1067" filter="url(#g)"/>
+</svg>

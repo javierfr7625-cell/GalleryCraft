@@ -166,3 +166,45 @@ dialog::backdrop {
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
+
+/* Interstellar tesseract perspective window depth drift */
+@keyframes gc-tesseract-pulse {
+  0%,
+  100% {
+    opacity: 0.62;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes gc-tunnel-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+.gc-tesseract-layer {
+  animation: gc-tesseract-pulse 7.5s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.gc-tunnel-frame {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gc-tunnel-breathe 10s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gc-tesseract-layer,
+  .gc-tunnel-frame {
+    animation: none;
+  }
+}

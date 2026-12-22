@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1067 1600" width="1067" height="1600">
+  <defs>
+    <radialGradient id="halo" cx="50%" cy="38%" r="48%"><stop offset="0%" stop-color="#f2f1ee" stop-opacity="0.45"/><stop offset="45%" stop-color="#2d81ff" stop-opacity="0.16"/><stop offset="100%" stop-color="#07080b" stop-opacity="0"/></radialGradient>
+    <filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="3"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.06"/></feComponentTransfer></filter>
+  </defs>
+  <rect width="1067" height="1600" fill="#090a0d"/>
+  <rect width="1067" height="1600" fill="url(#halo)"/>
+  <circle cx="533" cy="600" r="190" fill="#f2f1ee" fill-opacity="0.92"/>
+  <circle cx="590" cy="575" r="176" fill="#090a0d"/>
+  <line x1="0" y1="980" x2="1067" y2="980" stroke="#f2f1ee" stroke-opacity="0.22" stroke-width="2"/>
+  <ellipse cx="533" cy="1190" rx="180" ry="38" fill="#f2f1ee" fill-opacity="0.16"/>
+  <ellipse cx="533" cy="1260" rx="120" ry="22" fill="#74aaff" fill-opacity="0.14"/>
+  <ellipse cx="533" cy="1320" rx="70" ry="12" fill="#f2f1ee" fill-opacity="0.1"/>
+  <rect width="1067" height="1600" filter="url(#g)"/>
+</svg>

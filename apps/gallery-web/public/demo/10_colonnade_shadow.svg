@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1067" width="1600" height="1067">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#191a1d"/><stop offset="100%" stop-color="#0a0b0d"/></linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="1" y2="0.4"><stop offset="0%" stop-color="#f6e7cb" stop-opacity="0.72"/><stop offset="100%" stop-color="#d8b98a" stop-opacity="0.18"/></linearGradient>
+    <filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.68" numOctaves="3"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.065"/></feComponentTransfer></filter>
+  </defs>
+  <rect width="1600" height="1067" fill="url(#bg)"/>
+  <rect x="0" y="710" width="1600" height="357" fill="#0d0e11"/>
+  <polygon points="180,710 420,710 880,1067 420,1067" fill="url(#sun)"/>
+  <polygon points="560,710 780,710 1320,1067 960,1067" fill="url(#sun)"/>
+  <polygon points="940,710 1120,710 1600,980 1440,1067" fill="url(#sun)"/>
+  <rect x="110" y="0" width="96" height="710" fill="#121316"/>
+  <rect x="470" y="0" width="96" height="710" fill="#101114"/>
+  <rect x="830" y="0" width="96" height="710" fill="#0e0f12"/>
+  <rect x="1190" y="0" width="96" height="710" fill="#0c0d10"/>
+  <rect x="1480" y="0" width="120" height="710" fill="#090a0c"/>
+  <line x1="206" y1="0" x2="206" y2="710" stroke="#f6e7cb" stroke-opacity="0.35" stroke-width="2"/>
+  <line x1="566" y1="0" x2="566" y2="710" stroke="#f6e7cb" stroke-opacity="0.28" stroke-width="2"/>
+  <line x1="926" y1="0" x2="926" y2="710" stroke="#f6e7cb" stroke-opacity="0.2" stroke-width="2"/>
+  <rect width="1600" height="1067" filter="url(#g)"/>
+</svg>

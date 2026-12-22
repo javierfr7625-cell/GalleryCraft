@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Lock, X } from 'lucide-react';
+import { useLang } from '../lib/i18n';
 
 interface UnlockDialogProps {
   open: boolean;
@@ -24,6 +25,8 @@ export function UnlockDialog({
   onSubmit,
   onClose,
 }: UnlockDialogProps) {
+  const [lang] = useLang();
+  const isEs = lang === 'es';
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [password, setPassword] = useState('');
@@ -68,7 +71,7 @@ export function UnlockDialog({
           <Lock size={16} className="mt-0.5 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />
           <div>
             <h2 id="unlock-dialog-title" className="font-display text-lg text-[var(--ink-strong)]">
-              Esta carpeta ya existe
+              {isEs ? 'Esta carpeta ya existe' : 'Folder already published'}
             </h2>
             <p className="hud-label mt-1 text-[10px] text-[var(--faint)]">
               /g/{slug}
@@ -79,7 +82,7 @@ export function UnlockDialog({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Cerrar"
+          aria-label={isEs ? 'Cerrar' : 'Close'}
           className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
         >
           <X size={14} aria-hidden="true" />
@@ -88,17 +91,21 @@ export function UnlockDialog({
 
       <form onSubmit={handleFormSubmit} className="space-y-4 p-5">
         <p className="text-xs leading-relaxed text-[var(--muted)]">
-          Esta carpeta de Google Drive ya tiene una galería publicada. Introduce la contraseña de edición para abrirla y modificarla.
+          {isEs
+            ? 'Esta carpeta de Google Drive ya tiene una galería publicada. Introduce la contraseña de edición para abrirla y modificarla.'
+            : 'This Google Drive folder already has a published gallery. Enter its edit password to open and modify it.'}
         </p>
 
         <label className="block">
-          <span className="hud-label mb-1.5 block text-[10px] text-[var(--ink)]">Contraseña de edición</span>
+          <span className="hud-label mb-1.5 block text-[10px] text-[var(--ink)]">
+            {isEs ? 'Contraseña de edición' : 'Edit password'}
+          </span>
           <input
             ref={inputRef}
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Introduce tu contraseña"
+            placeholder={isEs ? 'Introduce tu contraseña' : 'Enter your password'}
             autoComplete="current-password"
             className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-sm text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
           />
@@ -120,7 +127,7 @@ export function UnlockDialog({
             rel="noopener noreferrer"
             className="hud-label inline-flex items-center gap-1 text-[10px] text-[var(--accent-ink)] no-underline hover:underline"
           >
-            Ver galería
+            {isEs ? 'Ver galería' : 'View gallery'}
             <ExternalLink size={11} aria-hidden="true" />
           </a>
 
@@ -130,14 +137,14 @@ export function UnlockDialog({
               onClick={onClose}
               className="hud-label h-[36px] cursor-pointer rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3.5 text-[10px] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
             >
-              Cancelar
+              {isEs ? 'Cancelar' : 'Cancel'}
             </button>
             <button
               type="submit"
               disabled={loading || password.length < 4}
               className="hud-label h-[36px] cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-4 text-[10px] text-[var(--invert-fg)] hover:opacity-90 disabled:opacity-45"
             >
-              {loading ? 'Abriendo...' : 'Abrir para editar'}
+              {loading ? (isEs ? 'Abriendo...' : 'Opening...') : isEs ? 'Abrir para editar' : 'Open to edit'}
             </button>
           </div>
         </div>

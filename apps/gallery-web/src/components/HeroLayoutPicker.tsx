@@ -1,5 +1,6 @@
 import React from 'react';
 import { HERO_LAYOUT_OPTIONS } from '../lib/hero';
+import { useLang } from '../lib/i18n';
 import type { HeroLayout } from '../lib/types';
 import { DriveImage } from './DriveImage';
 
@@ -104,9 +105,9 @@ function PreviewThumb({
       {bg}
       <div className="absolute inset-0 bg-black/45" />
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-        <span className="hud-label text-[8px] font-semibold tracking-[0.14em] text-white">TÍTULO</span>
+        <span className="hud-label text-[8px] font-semibold tracking-[0.14em] text-white">TITLE</span>
         <span className="rounded-[1px] border border-white/75 px-1.5 py-[1px] font-mono-ui text-[5px] uppercase tracking-[0.14em] text-white">
-          Ver galería
+          Gallery
         </span>
       </div>
     </div>
@@ -114,8 +115,10 @@ function PreviewThumb({
 }
 
 export function HeroLayoutPicker({ value, coverUrl, coverId, onChange }: HeroLayoutPickerProps) {
+  const [lang] = useLang();
+  const isEs = lang === 'es';
   return (
-    <div role="radiogroup" aria-label="Diseño de portada" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <div role="radiogroup" aria-label={isEs ? 'Diseño de portada' : 'Cover layout'} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {HERO_LAYOUT_OPTIONS.map((option) => {
         const selected = value === option.id;
         return (
@@ -125,7 +128,7 @@ export function HeroLayoutPicker({ value, coverUrl, coverId, onChange }: HeroLay
             role="radio"
             aria-checked={selected}
             onClick={() => onChange(option.id)}
-            title={option.description}
+            title={isEs ? option.descriptionEs : option.description}
             className={`group flex cursor-pointer flex-col items-center gap-2 rounded-[3px] border p-1.5 text-center transition-colors ${
               selected
                 ? 'border-[var(--accent)] bg-[var(--wash-selected)]'
@@ -140,8 +143,8 @@ export function HeroLayoutPicker({ value, coverUrl, coverId, onChange }: HeroLay
                 selected ? 'text-[var(--accent-ink)]' : 'text-[var(--muted)] group-hover:text-[var(--ink-strong)]'
               }`}
             >
-              {option.label}
-              {option.id === 'center' ? ' · Por defecto' : ''}
+              {isEs ? option.labelEs : option.label}
+              {option.id === 'center' ? (isEs ? ' · Por defecto' : ' · Default') : ''}
             </span>
           </button>
         );

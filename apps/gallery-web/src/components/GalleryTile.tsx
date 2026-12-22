@@ -1,5 +1,6 @@
 import React from 'react';
 import { Download, Heart } from 'lucide-react';
+import { useLang } from '../lib/i18n';
 import type { GalleryPhoto } from '../lib/types';
 import { DriveImage } from './DriveImage';
 
@@ -26,6 +27,8 @@ export function GalleryTile({
   onToggleFavorite,
   onDownload,
 }: GalleryTileProps) {
+  const [lang] = useLang();
+  const isEs = lang === 'es';
   const isMasonry = variant === 'masonry';
 
   return (
@@ -37,7 +40,7 @@ export function GalleryTile({
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`Abrir ${photo.filename}`}
+        aria-label={isEs ? `Abrir ${photo.filename}` : `Open ${photo.filename}`}
         className={`block w-full cursor-pointer overflow-hidden border-0 bg-[var(--sunken)] p-0 ${
           isMasonry ? '' : 'aspect-square'
         }`}
@@ -65,7 +68,15 @@ export function GalleryTile({
           onToggleFavorite();
         }}
         aria-pressed={isFavorite}
-        aria-label={isFavorite ? `Quitar ${photo.filename} de favoritas` : `Marcar ${photo.filename} como favorita`}
+        aria-label={
+          isFavorite
+            ? isEs
+              ? `Quitar ${photo.filename} de favoritas`
+              : `Remove ${photo.filename} from favorites`
+            : isEs
+              ? `Marcar ${photo.filename} como favorita`
+              : `Mark ${photo.filename} as favorite`
+        }
         className={`absolute right-1.5 top-1.5 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-[3px] border backdrop-blur-sm transition-opacity sm:right-2 sm:top-2 sm:h-8 sm:w-8 ${
           isFavorite
             ? 'border-[var(--accent)] bg-[var(--accent)] text-white opacity-100'
@@ -84,8 +95,8 @@ export function GalleryTile({
             e.stopPropagation();
             onDownload();
           }}
-          aria-label={`Descargar original ${photo.filename}`}
-          title="Descargar original"
+          aria-label={isEs ? `Descargar original ${photo.filename}` : `Download original ${photo.filename}`}
+          title={isEs ? 'Descargar original' : 'Download original'}
           className="pointer-events-auto flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[3px] border border-white/25 bg-[#0a0a0c]/75 text-white hover:border-white hover:bg-white hover:text-[#0b0b0c]"
         >
           <Download size={13} strokeWidth={1.9} aria-hidden="true" />

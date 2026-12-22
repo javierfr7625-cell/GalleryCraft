@@ -50,6 +50,7 @@ import {
   type RecentGalleryEntry,
 } from '../lib/recent';
 import { DEFAULT_HERO_LAYOUT, HERO_LAYOUT_OPTIONS, resolveHeroLayout } from '../lib/hero';
+import { useLang } from '../lib/i18n';
 import { buildWhatsAppGalleryMessage, buildWhatsAppLink } from '../lib/share';
 import type { GalleryManifest, GalleryPhoto, HeroLayout } from '../lib/types';
 import { DriveImage } from './DriveImage';
@@ -65,7 +66,9 @@ function todayIso(): string {
 }
 
 export function StudioApp() {
-  const [title, setTitle] = useState('Mi Galería');
+  const [lang] = useLang();
+  const isEs = lang === 'es';
+  const [title, setTitle] = useState('My Gallery');
   const [date, setDate] = useState(todayIso);
   const [photographer, setPhotographer] = useState('');
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
@@ -577,29 +580,30 @@ export function StudioApp() {
     if (!publishedUrl) return;
     try {
       await navigator.clipboard.writeText(publishedUrl);
-      notify('Enlace corto copiado');
+      notify(isEs ? 'Enlace corto copiado' : 'Short link copied');
     } catch {
-      notify('No se pudo copiar automáticamente');
+      notify(isEs ? 'No se pudo copiar automáticamente' : 'Could not copy automatically');
     }
   };
 
-  const activeHeroLabel = HERO_LAYOUT_OPTIONS.find((opt) => opt.id === heroLayout)?.label ?? 'Centro';
+  const activeHeroOpt = HERO_LAYOUT_OPTIONS.find((opt) => opt.id === heroLayout);
+  const activeHeroLabel = activeHeroOpt ? (isEs ? activeHeroOpt.labelEs : activeHeroOpt.label) : isEs ? 'Centro' : 'Center';
 
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)]">
-      <TopBar activeRoute="studio" providerBadge={editingSlug ? 'EDITANDO' : 'DRIVE'} />
+      <TopBar activeRoute="studio" providerBadge={editingSlug ? (isEs ? 'EDITANDO' : 'EDITING') : 'DRIVE'} />
 
       {/* Mobile sticky section switcher */}
       <nav
-        aria-label="Secciones de Studio"
+        aria-label={isEs ? 'Secciones de Studio' : 'Studio sections'}
         role="tablist"
         className="sticky top-[56px] z-20 flex items-center border-b border-[var(--line)] bg-[var(--panel)]/95 backdrop-blur-md lg:hidden"
       >
         {(
           [
-            { id: 'media', label: `Fotos (${photos.length})`, icon: Images },
-            { id: 'design', label: 'Diseño', icon: SlidersHorizontal },
-            { id: 'publish', label: editingSlug ? 'Guardar' : 'Publicar', icon: Send },
+            { id: 'media', label: `${isEs ? 'Fotos' : 'Photos'} (${photos.length})`, icon: Images },
+            { id: 'design', label: isEs ? 'Diseño' : 'Design', icon: SlidersHorizontal },
+            { id: 'publish', label: editingSlug ? (isEs ? 'Guardar' : 'Save') : isEs ? 'Publicar' : 'Publish', icon: Send },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -633,17 +637,17 @@ export function StudioApp() {
           <div className="flex flex-col">
             <div className="border-b border-[var(--line)] px-5 py-5">
               <p className="hud-label text-[10px] text-[var(--accent-ink)]">
-                {editingSlug ? `Editando /g/${editingSlug}` : 'Studio'}
+                {editingSlug ? `${isEs ? 'Editando' : 'Editing'} /g/${editingSlug}` : 'Studio'}
               </p>
               <p className="font-display mt-1 truncate text-lg text-[var(--ink-strong)]">
-                {title.trim() || 'Mi Galería'}
+                {title.trim() || (isEs ? 'Mi Galería' : 'My Gallery')}
               </p>
               <p className="hud-label mt-1 text-[10px] text-[var(--faint)]">
-                {photos.length} {photos.length === 1 ? 'foto' : 'fotos'} · Portada {activeHeroLabel}
+                {photos.length} {isEs ? (photos.length === 1 ? 'foto' : 'fotos') : photos.length === 1 ? 'photo' : 'photos'} · {isEs ? 'Portada' : 'Cover'} {activeHeroLabel}
               </p>
             </div>
 
-            <nav aria-label="Ajustes de la galería" role="tablist" className="flex flex-col p-3 gap-1">
+            <nav aria-label={isEs ? 'Ajustes de la galería' : 'Gallery settings'} role="tablist" className="flex flex-col p-3 gap-1">
               <button
                 type="button"
                 role="tab"
@@ -657,7 +661,7 @@ export function StudioApp() {
               >
                 <span className="flex items-center gap-2.5 text-xs font-medium">
                   <Images size={15} className={activeTab === 'media' ? 'text-[var(--accent-ink)]' : ''} aria-hidden="true" />
-                  Fotos y fuente
+                  {isEs ? 'Fotos y fuente' : 'Photos & source'}
                 </span>
                 <span className="hud-label text-[10px] text-[var(--faint)]">{photos.length}</span>
               </button>
@@ -675,7 +679,7 @@ export function StudioApp() {
               >
                 <span className="flex items-center gap-2.5 text-xs font-medium">
                   <SlidersHorizontal size={15} className={activeTab === 'design' ? 'text-[var(--accent-ink)]' : ''} aria-hidden="true" />
-                  Títulos y portada
+                  {isEs ? 'Títulos y portada' : 'Titles & cover'}
                 </span>
                 <span className="hud-label text-[9px] text-[var(--faint)]">{activeHeroLabel}</span>
               </button>
@@ -693,10 +697,10 @@ export function StudioApp() {
               >
                 <span className="flex items-center gap-2.5 text-xs font-medium">
                   <Send size={15} className={activeTab === 'publish' ? 'text-[var(--accent-ink)]' : ''} aria-hidden="true" />
-                  {editingSlug ? 'Guardar cambios' : 'Publicar'}
+                  {editingSlug ? (isEs ? 'Guardar cambios' : 'Save changes') : isEs ? 'Publicar' : 'Publish'}
                 </span>
                 {publishedUrl ? (
-                  <span className="h-2 w-2 rounded-full bg-[var(--accent)]" title="Publicada" aria-label="Publicada" />
+                  <span className="h-2 w-2 rounded-full bg-[var(--accent)]" title={isEs ? 'Publicada' : 'Published'} aria-label={isEs ? 'Publicada' : 'Published'} />
                 ) : null}
               </button>
             </nav>
@@ -709,7 +713,7 @@ export function StudioApp() {
                 onClick={() => setActiveTab('publish')}
                 className="hud-label flex h-[38px] w-full cursor-pointer items-center justify-center gap-2 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-4 text-[var(--invert-fg)] hover:opacity-90"
               >
-                {editingSlug ? 'Ir a guardar' : 'Ir a publicar'}
+                {editingSlug ? (isEs ? 'Ir a guardar' : 'Go to save') : isEs ? 'Ir a publicar' : 'Go to publish'}
                 <ArrowRight size={13} aria-hidden="true" />
               </button>
             ) : null}
@@ -728,7 +732,7 @@ export function StudioApp() {
                 }`}
               >
                 <Pencil size={12} />
-                ¿Ya tienes una galería?
+                {isEs ? '¿Ya tienes una galería?' : 'Edit existing gallery?'}
               </button>
             ) : (
               <button
@@ -737,7 +741,7 @@ export function StudioApp() {
                 className="hud-label flex h-[34px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3 text-[10px] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
               >
                 <X size={12} />
-                Salir de edición
+                {isEs ? 'Salir de edición' : 'Exit editing'}
               </button>
             )}
           </div>
@@ -748,23 +752,37 @@ export function StudioApp() {
             <div>
               <p className="hud-label text-[var(--accent-ink)]">
                 {activeTab === 'media'
-                  ? '01 · Fotos y fuente'
+                  ? isEs
+                    ? '01 · Fotos y fuente'
+                    : '01 · Photos & source'
                   : activeTab === 'design'
-                    ? '02 · Títulos y portada'
+                    ? isEs
+                      ? '02 · Títulos y portada'
+                      : '02 · Titles & cover'
                     : editingSlug
-                      ? `03 · Editando /g/${editingSlug}`
-                      : '03 · Publicar y compartir'}
+                      ? `03 · ${isEs ? 'Editando' : 'Editing'} /g/${editingSlug}`
+                      : isEs
+                        ? '03 · Publicar y compartir'
+                        : '03 · Publish & share'}
               </p>
               <h1 className="font-display mt-1 text-2xl text-[var(--ink-strong)] sm:text-3xl">
                 {activeTab === 'media'
                   ? editingSlug
-                    ? `Fotos de /g/${editingSlug}`
-                    : 'Conecta tu carpeta de fotos'
+                    ? `${isEs ? 'Fotos de' : 'Photos in'} /g/${editingSlug}`
+                    : isEs
+                      ? 'Conecta tu carpeta de fotos'
+                      : 'Connect your photo folder'
                   : activeTab === 'design'
-                    ? 'Títulos y diseño de portada'
+                    ? isEs
+                      ? 'Títulos y diseño de portada'
+                      : 'Titles & cover layout'
                     : editingSlug
-                      ? 'Guardar cambios'
-                      : 'Publica tu galería'}
+                      ? isEs
+                        ? 'Guardar cambios'
+                        : 'Save changes'
+                      : isEs
+                        ? 'Publica tu galería'
+                        : 'Publish your gallery'}
               </h1>
             </div>
 
@@ -783,7 +801,7 @@ export function StudioApp() {
                   }`}
                 >
                   <Pencil size={12} />
-                  ¿Ya tienes una?
+                  {isEs ? '¿Ya tienes una?' : 'Edit existing?'}
                 </button>
               ) : (
                 <button
@@ -792,7 +810,7 @@ export function StudioApp() {
                   className="hud-label flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3 text-[10px] text-[var(--muted)]"
                 >
                   <X size={12} />
-                  Salir
+                  {isEs ? 'Salir' : 'Exit'}
                 </button>
               )}
             </div>
@@ -803,10 +821,14 @@ export function StudioApp() {
           <section className="border border-[var(--accent)]/50 bg-[var(--panel)] p-5 sm:p-6">
             <div className="mb-3 flex items-center gap-2">
               <Lock size={15} className="text-[var(--accent-ink)]" aria-hidden="true" />
-              <h2 className="font-display text-lg text-[var(--ink-strong)]">Editar galería existente</h2>
+              <h2 className="font-display text-lg text-[var(--ink-strong)]">
+                {isEs ? 'Editar galería existente' : 'Edit existing gallery'}
+              </h2>
             </div>
             <p className="mb-4 text-xs text-[var(--muted)]">
-              Pega el enlace de tu galería y la contraseña que elegiste al crearla.
+              {isEs
+                ? 'Pega el enlace de tu galería y la contraseña que elegiste al crearla.'
+                : 'Paste your gallery link and the edit password you set when creating it.'}
             </p>
 
             <form onSubmit={(e) => void handleUnlock(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-12">
@@ -814,14 +836,14 @@ export function StudioApp() {
                 type="text"
                 value={unlockInput}
                 onChange={(e) => setUnlockInput(e.target.value)}
-                placeholder="https://gallerycraft.pages.dev/g/mi-boda o alias"
+                placeholder={isEs ? 'https://gallerycraft.pages.dev/g/mi-boda o alias' : 'https://gallerycraft.pages.dev/g/my-wedding or slug'}
                 className="rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-5"
               />
               <input
                 type="password"
                 value={unlockPassword}
                 onChange={(e) => setUnlockPassword(e.target.value)}
-                placeholder="Contraseña de edición"
+                placeholder={isEs ? 'Contraseña de edición' : 'Edit password'}
                 className="rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-4"
               />
               <button
@@ -829,7 +851,7 @@ export function StudioApp() {
                 disabled={unlocking}
                 className="hud-label h-[40px] cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-4 text-[var(--invert-fg)] disabled:opacity-50 sm:col-span-3"
               >
-                {unlocking ? 'Abriendo...' : 'Abrir para editar'}
+                {unlocking ? (isEs ? 'Abriendo...' : 'Opening...') : isEs ? 'Abrir para editar' : 'Open to edit'}
               </button>
             </form>
 
@@ -846,10 +868,10 @@ export function StudioApp() {
           <section className="border border-[var(--line)] bg-[var(--panel)] p-4 sm:p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
               <span className="hud-label text-[var(--ink-strong)]">
-                Galerías recientes ({recentGalleries.length})
+                {isEs ? 'Galerías recientes' : 'Recent galleries'} ({recentGalleries.length})
               </span>
               <span className="hud-label text-[10px] text-[var(--faint)]">
-                Guardadas solo en este navegador
+                {isEs ? 'Guardadas solo en este navegador' : 'Stored locally in this browser'}
               </span>
             </div>
 
@@ -862,7 +884,7 @@ export function StudioApp() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-[var(--ink-strong)]">{item.title}</p>
                     <p className="hud-label mt-0.5 truncate text-[10px] text-[var(--faint)]">
-                      /g/{item.slug} · {item.photoCount} fotos · {item.date}
+                      /g/{item.slug} · {item.photoCount} {isEs ? 'fotos' : 'photos'} · {item.date}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
@@ -870,10 +892,10 @@ export function StudioApp() {
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`Ver ${item.title}`}
+                      aria-label={`${isEs ? 'Ver' : 'View'} ${item.title}`}
                       className="hud-label flex h-[28px] items-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2 text-[10px] text-[var(--ink)] no-underline hover:border-[var(--line-strong)]"
                     >
-                      Ver
+                      {isEs ? 'Ver' : 'View'}
                     </a>
                     <button
                       type="button"
@@ -886,13 +908,13 @@ export function StudioApp() {
                       }}
                       className="hud-label h-[28px] cursor-pointer rounded-[3px] border border-[var(--accent)]/50 bg-[var(--wash-selected)] px-2 text-[10px] text-[var(--accent-ink)] hover:border-[var(--accent)]"
                     >
-                      Editar
+                      {isEs ? 'Editar' : 'Edit'}
                     </button>
                     <button
                       type="button"
                       onClick={() => forgetRecent(item.slug)}
-                      aria-label={`Quitar ${item.title} de recientes`}
-                      title="Quitar de recientes (no borra la galería)"
+                      aria-label={`${isEs ? 'Quitar' : 'Remove'} ${item.title}`}
+                      title={isEs ? 'Quitar de recientes (no borra la galería)' : 'Remove from recents (keeps gallery online)'}
                       className="flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-[3px] border border-transparent text-[var(--faint)] hover:text-[var(--danger)]"
                     >
                       <X size={13} />
@@ -912,7 +934,9 @@ export function StudioApp() {
               <span className="hud-label flex h-6 w-6 items-center justify-center rounded-[3px] bg-[var(--accent)] text-white">
                 1
               </span>
-              <h2 className="font-display text-lg text-[var(--ink-strong)]">Elige tu fuente de fotos</h2>
+              <h2 className="font-display text-lg text-[var(--ink-strong)]">
+                {isEs ? 'Elige tu fuente de fotos' : 'Choose your photo source'}
+              </h2>
             </div>
 
             <button
@@ -921,7 +945,7 @@ export function StudioApp() {
               className="hud-label flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2.5 text-[10px] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
             >
               <KeyRound size={12} />
-              {driveApiKey ? 'API Key activa' : 'API Key manual'}
+              {driveApiKey ? (isEs ? 'API Key activa' : 'API Key active') : isEs ? 'API Key manual' : 'Manual API Key'}
             </button>
           </div>
 
@@ -931,12 +955,22 @@ export function StudioApp() {
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border border-[var(--line)] bg-[var(--sunken)]/70 p-4">
             <div className="space-y-0.5">
               <p className="text-sm font-medium text-[var(--ink-strong)]">
-                {driveToken ? 'Google Drive conectado' : 'Conecta tu cuenta de Google Drive'}
+                {driveToken
+                  ? isEs
+                    ? 'Google Drive conectado'
+                    : 'Google Drive connected'
+                  : isEs
+                    ? 'Conecta tu cuenta de Google Drive'
+                    : 'Connect your Google Drive account'}
               </p>
               <p className="text-xs text-[var(--muted)]">
                 {driveToken
-                  ? `${driveFolders.length} carpetas disponibles. Elige una para cargar sus fotos en alta resolución.`
-                  : 'Sin API Key: inicia sesión con Google y elige tu carpeta directamente.'}
+                  ? isEs
+                    ? `${driveFolders.length} carpetas disponibles. Elige una para cargar sus fotos en alta resolución.`
+                    : `${driveFolders.length} folders available. Pick one to import high-resolution photos.`
+                  : isEs
+                    ? 'Sin API Key: inicia sesión con Google y elige tu carpeta directamente.'
+                    : 'No API Key needed: sign in with Google and pick your folder directly.'}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -948,11 +982,11 @@ export function StudioApp() {
                     setDriveToken(null);
                     setDriveFolders([]);
                     setSelectedFolderIsPublic(null);
-                    notify('Sesión de Google Drive cerrada');
+                    notify(isEs ? 'Sesión de Google Drive cerrada' : 'Signed out of Google Drive');
                   }}
                   className="hud-label h-[40px] cursor-pointer rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3.5 text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
                 >
-                  Desconectar
+                  {isEs ? 'Desconectar' : 'Disconnect'}
                 </button>
               ) : null}
               <button
@@ -961,7 +995,17 @@ export function StudioApp() {
                 onClick={() => void handleConnectGoogleDrive()}
                 className="hud-label h-[40px] shrink-0 cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[var(--invert-fg)] hover:opacity-90 disabled:opacity-50"
               >
-                {driveConnecting ? 'Conectando...' : driveToken ? 'Actualizar carpetas' : 'Conectar con Google Drive'}
+                {driveConnecting
+                  ? isEs
+                    ? 'Conectando...'
+                    : 'Connecting...'
+                  : driveToken
+                    ? isEs
+                      ? 'Actualizar carpetas'
+                      : 'Refresh folders'
+                    : isEs
+                      ? 'Conectar con Google Drive'
+                      : 'Connect Google Drive'}
               </button>
             </div>
           </div>
@@ -971,13 +1015,13 @@ export function StudioApp() {
             <div className="mt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="hud-label text-[10px] text-[var(--muted)]">
-                  TUS CARPETAS DE GOOGLE DRIVE ({filteredDriveFolders.length}/{driveFolders.length})
+                  {isEs ? 'TUS CARPETAS DE GOOGLE DRIVE' : 'YOUR GOOGLE DRIVE FOLDERS'} ({filteredDriveFolders.length}/{driveFolders.length})
                 </p>
                 <input
                   type="search"
                   value={folderFilter}
                   onChange={(e) => setFolderFilter(e.target.value)}
-                  placeholder="Buscar carpeta..."
+                  placeholder={isEs ? 'Buscar carpeta...' : 'Search folders...'}
                   className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-2.5 py-1.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:w-[220px]"
                 />
               </div>
@@ -1008,7 +1052,7 @@ export function StudioApp() {
                             : 'border-[var(--badge-warn)]/40 text-[var(--badge-warn)]'
                         }`}
                       >
-                        {folder.isPublic ? 'PÚBLICA' : 'PRIVADA'}
+                        {folder.isPublic ? (isEs ? 'PÚBLICA' : 'PUBLIC') : isEs ? 'PRIVADA' : 'PRIVATE'}
                       </span>
                     </button>
                   );
@@ -1018,7 +1062,15 @@ export function StudioApp() {
               {selectedFolderIsPublic === false && driveFolderId ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--badge-warn)]/50 bg-[var(--badge-warn-bg)] px-3.5 py-3">
                   <p className="text-xs text-[var(--badge-warn)]">
-                    <strong>Esta carpeta es privada.</strong> Tus clientes no podrán ver las fotos hasta hacerla pública (Lector).
+                    {isEs ? (
+                      <>
+                        <strong>Esta carpeta es privada.</strong> Tus clientes no podrán ver las fotos hasta hacerla pública (Lector).
+                      </>
+                    ) : (
+                      <>
+                        <strong>This folder is private.</strong> Clients cannot view photos until you make it public (Viewer).
+                      </>
+                    )}
                   </p>
                   <button
                     type="button"
@@ -1026,7 +1078,7 @@ export function StudioApp() {
                     onClick={() => void handleMakeSelectedFolderPublic()}
                     className="hud-label h-[32px] shrink-0 cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-3.5 text-[10px] text-[var(--invert-fg)] disabled:opacity-50"
                   >
-                    {makingPublic ? 'Cambiando...' : 'Hacer pública ahora'}
+                    {makingPublic ? (isEs ? 'Cambiando...' : 'Updating...') : isEs ? 'Hacer pública ahora' : 'Make public now'}
                   </button>
                 </div>
               ) : null}
@@ -1035,7 +1087,9 @@ export function StudioApp() {
 
           <details className="mt-4 border-t border-[var(--line)] pt-4">
             <summary className="hud-label cursor-pointer list-none text-[10px] text-[var(--muted)] hover:text-[var(--ink-strong)]">
-              ¿Prefieres pegar el enlace de una carpeta o foto manualmente?
+              {isEs
+                ? '¿Prefieres pegar el enlace de una carpeta o foto manualmente?'
+                : 'Prefer to paste a folder or photo link manually?'}
             </summary>
             <form onSubmit={handleDriveAdd} className="mt-3 flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
@@ -1051,7 +1105,7 @@ export function StudioApp() {
                     setDriveInput(e.target.value);
                     if (driveHint) setDriveHint(null);
                   }}
-                  placeholder="https://drive.google.com/drive/folders/... o enlace de foto"
+                  placeholder={isEs ? 'https://drive.google.com/drive/folders/... o enlace de foto' : 'https://drive.google.com/drive/folders/... or photo link'}
                   className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] py-2.5 pl-9 pr-3 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
                 />
               </div>
@@ -1060,14 +1114,23 @@ export function StudioApp() {
                 disabled={busy}
                 className="hud-label h-[40px] shrink-0 cursor-pointer rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-5 text-[var(--ink-strong)] hover:bg-[var(--wash-hover)] disabled:opacity-50"
               >
-                {busy ? 'Cargando...' : 'Cargar enlace'}
+                {busy ? (isEs ? 'Cargando...' : 'Loading...') : isEs ? 'Cargar enlace' : 'Load link'}
               </button>
             </form>
           </details>
 
           <p className="mt-3 border border-[var(--badge-warn)]/35 bg-[var(--badge-warn-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--badge-warn)]">
-            <strong>Importante:</strong> pon la carpeta de Google Drive en público —{' '}
-            <em>Compartir → Acceso general → &quot;Cualquier persona con el enlace&quot; (Lector)</em>. Si está privada, tus clientes no podrán ver ni descargar las fotos.
+            {isEs ? (
+              <>
+                <strong>Importante:</strong> pon la carpeta de Google Drive en público —{' '}
+                <em>Compartir → Acceso general → &quot;Cualquier persona con el enlace&quot; (Lector)</em>. Si está privada, tus clientes no podrán ver ni descargar las fotos.
+              </>
+            ) : (
+              <>
+                <strong>Important:</strong> set your Google Drive folder to public —{' '}
+                <em>Share → General access → &quot;Anyone with the link&quot; (Viewer)</em>. Otherwise clients cannot view or download photos.
+              </>
+            )}
           </p>
 
           {showKeyBox ? (
@@ -1140,10 +1203,26 @@ export function StudioApp() {
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-0.5">
                   <span className="hud-label block text-[var(--muted)]">
-                    {photos.length} {photos.length === 1 ? 'FOTO CARGADA' : 'FOTOS CARGADAS'} · PULSA ★ PARA PORTADA
+                    {photos.length}{' '}
+                    {isEs
+                      ? photos.length === 1
+                        ? 'FOTO CARGADA'
+                        : 'FOTOS CARGADAS'
+                      : photos.length === 1
+                        ? 'PHOTO LOADED'
+                        : 'PHOTOS LOADED'}{' '}
+                    · {isEs ? 'PULSA ★ PARA PORTADA' : 'CLICK ★ FOR COVER'}
                   </span>
                   <p className="text-[11px] text-[var(--faint)]">
-                    Para añadir o quitar fotos, hazlo en Google Drive y pulsa <strong>Actualizar fotos</strong>.
+                    {isEs ? (
+                      <>
+                        Para añadir o quitar fotos, hazlo en Google Drive y pulsa <strong>Actualizar fotos</strong>.
+                      </>
+                    ) : (
+                      <>
+                        To add or remove photos, edit your Google Drive folder and click <strong>Refresh photos</strong>.
+                      </>
+                    )}
                   </p>
                 </div>
                 <button
@@ -1153,7 +1232,7 @@ export function StudioApp() {
                   className="hud-label flex h-[32px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-3 text-[10px] text-[var(--ink-strong)] hover:bg-[var(--wash-hover)] disabled:opacity-50"
                 >
                   <RefreshCw size={12} className={busy ? 'animate-spin' : ''} aria-hidden="true" />
-                  {busy ? 'Actualizando...' : 'Actualizar fotos'}
+                  {busy ? (isEs ? 'Actualizando...' : 'Refreshing...') : isEs ? 'Actualizar fotos' : 'Refresh photos'}
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
@@ -1176,7 +1255,7 @@ export function StudioApp() {
                         />
                         {isCover ? (
                           <span className="hud-label absolute left-1.5 top-1.5 rounded-[3px] bg-[var(--accent)] px-1.5 py-0.5 text-[10px] text-white">
-                            Portada
+                            {isEs ? 'Portada' : 'Cover'}
                           </span>
                         ) : null}
                       </div>
@@ -1184,8 +1263,8 @@ export function StudioApp() {
                         <button
                           type="button"
                           onClick={() => setCoverId(photo.id)}
-                          aria-label={`Usar ${photo.filename} como portada`}
-                          title="Usar como portada"
+                          aria-label={`${isEs ? 'Usar' : 'Use'} ${photo.filename} ${isEs ? 'como portada' : 'as cover'}`}
+                          title={isEs ? 'Usar como portada' : 'Set as cover'}
                           className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-[3px] border ${
                             isCover
                               ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
@@ -1199,7 +1278,7 @@ export function StudioApp() {
                             type="button"
                             onClick={() => movePhoto(idx, -1)}
                             disabled={idx === 0}
-                            aria-label="Mover antes"
+                            aria-label={isEs ? 'Mover antes' : 'Move earlier'}
                             className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--ink)] disabled:opacity-30"
                           >
                             <ArrowLeft size={11} />
@@ -1208,7 +1287,7 @@ export function StudioApp() {
                             type="button"
                             onClick={() => movePhoto(idx, 1)}
                             disabled={idx === photos.length - 1}
-                            aria-label="Mover después"
+                            aria-label={isEs ? 'Mover después' : 'Move later'}
                             className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--ink)] disabled:opacity-30"
                           >
                             <ArrowRight size={11} />
@@ -1231,7 +1310,7 @@ export function StudioApp() {
               }}
               className="hud-label flex h-[38px] cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[var(--invert-fg)] hover:opacity-90"
             >
-              Siguiente: Títulos y portada
+              {isEs ? 'Siguiente: Títulos y portada' : 'Next: Titles & cover'}
               <ArrowRight size={13} aria-hidden="true" />
             </button>
           </div>
@@ -1245,22 +1324,26 @@ export function StudioApp() {
             <span className="hud-label flex h-6 w-6 items-center justify-center rounded-[3px] bg-[var(--accent)] text-white">
               2
             </span>
-            <h2 className="font-display text-lg text-[var(--ink-strong)]">Ponle título y portada</h2>
+            <h2 className="font-display text-lg text-[var(--ink-strong)]">
+              {isEs ? 'Ponle título y portada' : 'Title & cover layout'}
+            </h2>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="block sm:col-span-2">
-              <span className="hud-label mb-1 block text-[var(--muted)]">Nombre de la galería</span>
+              <span className="hud-label mb-1 block text-[var(--muted)]">
+                {isEs ? 'Nombre de la galería' : 'Gallery title'}
+              </span>
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ej. Boda Valeria & Mateo"
+                placeholder={isEs ? 'Ej. Boda Valeria & Mateo' : 'e.g. Valeria & Mateo Wedding'}
                 className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-sm text-[var(--ink-strong)]"
               />
             </label>
             <label className="block">
-              <span className="hud-label mb-1 block text-[var(--muted)]">Fecha</span>
+              <span className="hud-label mb-1 block text-[var(--muted)]">{isEs ? 'Fecha' : 'Date'}</span>
               <input
                 type="date"
                 value={date}
@@ -1269,12 +1352,14 @@ export function StudioApp() {
               />
             </label>
             <label className="block sm:col-span-3">
-              <span className="hud-label mb-1 block text-[var(--muted)]">Fotógrafo o estudio (opcional)</span>
+              <span className="hud-label mb-1 block text-[var(--muted)]">
+                {isEs ? 'Fotógrafo o estudio (opcional)' : 'Photographer or studio (optional)'}
+              </span>
               <input
                 type="text"
                 value={photographer}
                 onChange={(e) => setPhotographer(e.target.value)}
-                placeholder="Ej. Estudio Norte"
+                placeholder={isEs ? 'Ej. Estudio Norte' : 'e.g. North Studio'}
                 className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-sm text-[var(--ink-strong)]"
               />
             </label>
@@ -1282,9 +1367,11 @@ export function StudioApp() {
 
           <div className="mt-5 border-t border-[var(--line)] pt-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="hud-label text-[var(--ink-strong)]">Diseño de portada</span>
+              <span className="hud-label text-[var(--ink-strong)]">
+                {isEs ? 'Diseño de portada' : 'Cover layout'}
+              </span>
               <span className="hud-label text-[10px] text-[var(--faint)]">
-                Usa la foto marcada con ★
+                {isEs ? 'Usa la foto marcada con ★' : 'Uses the ★ cover photo'}
               </span>
             </div>
             <HeroLayoutPicker
@@ -1304,7 +1391,7 @@ export function StudioApp() {
               className="hud-label flex h-[36px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-4 text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
             >
               <ArrowLeft size={13} aria-hidden="true" />
-              Fotos
+              {isEs ? 'Fotos' : 'Photos'}
             </button>
             <button
               type="button"
@@ -1314,7 +1401,7 @@ export function StudioApp() {
               }}
               className="hud-label flex h-[38px] cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[var(--invert-fg)] hover:opacity-90"
             >
-              Siguiente: Publicar
+              {isEs ? 'Siguiente: Publicar' : 'Next: Publish'}
               <ArrowRight size={13} aria-hidden="true" />
             </button>
           </div>
@@ -1329,18 +1416,28 @@ export function StudioApp() {
               3
             </span>
             <h2 className="font-display text-lg text-[var(--ink-strong)]">
-              {editingSlug ? 'Guardar cambios' : 'Publica y comparte'}
+              {editingSlug ? (isEs ? 'Guardar cambios' : 'Save changes') : isEs ? 'Publica y comparte' : 'Publish & share'}
             </h2>
           </div>
 
           <p className="mb-4 text-xs leading-relaxed text-[var(--muted)]">
             {editingSlug ? (
+              isEs ? (
+                <>
+                  Estás editando <strong>/g/{editingSlug}</strong>. El enlace de tus clientes no cambia.
+                </>
+              ) : (
+                <>
+                  You are editing <strong>/g/{editingSlug}</strong>. Your client link stays the same.
+                </>
+              )
+            ) : isEs ? (
               <>
-                Estás editando <strong>/g/{editingSlug}</strong>. El enlace de tus clientes no cambia.
+                Asigna una <strong>contraseña de edición</strong> (guardada cifrada con hash PBKDF2-SHA256) para poder editar o borrar tu galería desde cualquier sitio. Tus clientes siguen abriéndola <strong>sin contraseña y sin API Key</strong>.
               </>
             ) : (
               <>
-                Asigna una <strong>contraseña de edición</strong> (guardada cifrada con hash PBKDF2-SHA256) para poder editar o borrar tu galería desde cualquier sitio. Tus clientes siguen abriéndola <strong>sin contraseña y sin API Key</strong>.
+                Set an <strong>edit password</strong> (hashed with PBKDF2-SHA256) so you can edit or delete your gallery from anywhere. Your clients still open it <strong>without any password or API Key</strong>.
               </>
             )}
           </p>
@@ -1352,7 +1449,7 @@ export function StudioApp() {
                   type="text"
                   value={customSlug}
                   onChange={(e) => setCustomSlug(e.target.value)}
-                  placeholder="Alias opcional (ej. boda-valeria)"
+                  placeholder={isEs ? 'Alias opcional (ej. boda-valeria)' : 'Optional slug (e.g. valeria-wedding)'}
                   className="rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-4"
                 />
               ) : null}
@@ -1362,7 +1459,7 @@ export function StudioApp() {
                   type="password"
                   value={editPassword}
                   onChange={(e) => setEditPassword(e.target.value)}
-                  placeholder="Contraseña de edición (mín. 4 caracteres)"
+                  placeholder={isEs ? 'Contraseña de edición (mín. 4 caracteres)' : 'Edit password (min. 4 chars)'}
                   className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
                 />
               </div>
@@ -1376,10 +1473,16 @@ export function StudioApp() {
                 }`}
               >
                 {publishing
-                  ? 'Guardando...'
+                  ? isEs
+                    ? 'Guardando...'
+                    : 'Saving...'
                   : editingSlug
-                    ? 'Guardar cambios'
-                    : 'Publicar'}
+                    ? isEs
+                      ? 'Guardar cambios'
+                      : 'Save changes'
+                    : isEs
+                      ? 'Publicar'
+                      : 'Publish'}
               </button>
             </div>
 
@@ -1395,7 +1498,9 @@ export function StudioApp() {
             {publishedUrl ? (
               <div className="space-y-3 border border-[var(--accent)]/40 bg-[var(--sunken)] p-4">
                 <p className="hud-label text-[10px] text-[var(--accent-ink)]">
-                  Enlace público para tu cliente (sin API Key ni contraseña)
+                  {isEs
+                    ? 'Enlace público para tu cliente (sin API Key ni contraseña)'
+                    : 'Public client link (no API Key or password required)'}
                 </p>
                 <p className="break-all font-mono-ui text-sm text-[var(--ink-strong)]">{publishedUrl}</p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1404,7 +1509,7 @@ export function StudioApp() {
                     className="hud-label flex h-[36px] items-center gap-2 rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-4 text-[var(--ink-strong)] no-underline hover:bg-[var(--wash-hover)]"
                   >
                     <ExternalLink size={14} />
-                    Abrir galería
+                    {isEs ? 'Abrir galería' : 'Open gallery'}
                   </a>
                   <button
                     type="button"
@@ -1412,7 +1517,7 @@ export function StudioApp() {
                     className="hud-label flex h-[36px] cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-4 text-[var(--ink-strong)] hover:bg-[var(--wash-hover)]"
                   >
                     <Copy size={14} />
-                    Copiar enlace
+                    {isEs ? 'Copiar enlace' : 'Copy link'}
                   </button>
                   <button
                     type="button"
@@ -1423,7 +1528,7 @@ export function StudioApp() {
                     className="hud-label flex h-[36px] cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--accent)] bg-[var(--accent)] px-4 text-white hover:opacity-95"
                   >
                     <MessageCircle size={14} />
-                    Enviar por WhatsApp
+                    {isEs ? 'Enviar por WhatsApp' : 'Share on WhatsApp'}
                   </button>
                 </div>
               </div>
@@ -1433,21 +1538,23 @@ export function StudioApp() {
               {editingSlug ? (
                 confirmDelete ? (
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-[var(--danger)]">¿Seguro que quieres borrar /g/{editingSlug}?</span>
+                    <span className="text-xs text-[var(--danger)]">
+                      {isEs ? `¿Seguro que quieres borrar /g/${editingSlug}?` : `Delete /g/${editingSlug} permanently?`}
+                    </span>
                     <button
                       type="button"
                       onClick={() => void handleDelete()}
                       disabled={publishing}
                       className="hud-label h-[32px] cursor-pointer rounded-[3px] border border-[var(--danger)] bg-[var(--danger-fill)] px-3 text-white"
                     >
-                      Confirmar borrar
+                      {isEs ? 'Confirmar borrar' : 'Confirm delete'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
                       className="hud-label h-[32px] cursor-pointer rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3 text-[var(--ink)]"
                     >
-                      Cancelar
+                      {isEs ? 'Cancelar' : 'Cancel'}
                     </button>
                   </div>
                 ) : (
@@ -1457,12 +1564,14 @@ export function StudioApp() {
                     className="hud-label flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--danger)]/40 bg-transparent px-3 text-[var(--danger)] hover:bg-[var(--danger)]/10"
                   >
                     <Trash2 size={13} />
-                    Eliminar galería
+                    {isEs ? 'Eliminar galería' : 'Delete gallery'}
                   </button>
                 )
               ) : (
                 <span className="text-xs text-[var(--faint)]">
-                  Guarda tu contraseña — es la llave para editar o borrar esta galería.
+                  {isEs
+                    ? 'Guarda tu contraseña — es la llave para editar o borrar esta galería.'
+                    : 'Save your password — it is the key to edit or delete this gallery later.'}
                 </span>
               )}
             </div>

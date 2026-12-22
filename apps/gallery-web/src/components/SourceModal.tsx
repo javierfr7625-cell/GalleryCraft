@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link2, X } from 'lucide-react';
+import { useLang } from '../lib/i18n';
 
 interface SourceModalProps {
   open: boolean;
@@ -14,6 +15,8 @@ export function SourceModal({
   onClose,
   onLoadRemote,
 }: SourceModalProps) {
+  const [lang] = useLang();
+  const isEs = lang === 'es';
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [sourceInput, setSourceInput] = useState(initialSourceId);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +62,7 @@ export function SourceModal({
   const handleSubmitUrl = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!sourceInput.trim()) {
-      setError('Introduce el enlace o alias de la galería.');
+      setError(isEs ? 'Introduce el enlace o alias de la galería.' : 'Enter a gallery link or alias.');
       return;
     }
     setError(null);
@@ -68,7 +71,7 @@ export function SourceModal({
       await onLoadRemote(sourceInput.trim());
       dialogRef.current?.close();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cargar la galería.');
+      setError(err instanceof Error ? err.message : isEs ? 'No se pudo cargar la galería.' : 'Could not load gallery.');
     } finally {
       setLoading(false);
     }
@@ -89,13 +92,13 @@ export function SourceModal({
         <div>
           <p className="hud-label text-[var(--accent-ink)]">GalleryCraft</p>
           <h1 id="source-modal-title" className="font-display mt-1 text-lg text-[var(--ink-strong)]">
-            Abrir galería
+            {isEs ? 'Abrir galería' : 'Open gallery'}
           </h1>
         </div>
         <button
           type="button"
           onClick={() => dialogRef.current?.close()}
-          aria-label="Cerrar diálogo"
+          aria-label={isEs ? 'Cerrar diálogo' : 'Close dialog'}
           className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--ink)] hover:border-[var(--line-strong)]"
         >
           <X size={15} />
@@ -105,7 +108,7 @@ export function SourceModal({
       <form onSubmit={handleSubmitUrl} className="space-y-4 p-5">
         <div>
           <label htmlFor="gallery-source-input" className="section-label mb-2 block text-[var(--muted)]">
-            Enlace corto o ID de Google Drive
+            {isEs ? 'Enlace corto o ID de Google Drive' : 'Short link or Google Drive ID'}
           </label>
           <input
             id="gallery-source-input"
@@ -113,7 +116,7 @@ export function SourceModal({
             autoFocus
             value={sourceInput}
             onChange={(e) => setSourceInput(e.target.value)}
-            placeholder="https://gallerycraft.pages.dev/g/... o alias"
+            placeholder={isEs ? 'https://gallerycraft.pages.dev/g/... o alias' : 'https://gallerycraft.pages.dev/g/... or alias'}
             className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 font-mono-ui text-sm text-[var(--ink-strong)] placeholder:text-[var(--faint)] focus:border-[var(--accent-ink)] focus:outline-none"
           />
         </div>
@@ -131,7 +134,7 @@ export function SourceModal({
             className="hud-label flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-4 text-[var(--invert-fg)] disabled:opacity-50"
           >
             <Link2 size={13} aria-hidden="true" />
-            {loading ? 'Abriendo...' : 'Abrir galería'}
+            {loading ? (isEs ? 'Abriendo...' : 'Opening...') : isEs ? 'Abrir galería' : 'Open gallery'}
           </button>
         </div>
       </form>

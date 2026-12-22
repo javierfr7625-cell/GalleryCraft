@@ -1,3 +1,4 @@
+import type { Lang } from './i18n';
 import type { HeroLayout } from './types';
 
 export const DEFAULT_HERO_LAYOUT: HeroLayout = 'center';
@@ -14,16 +15,54 @@ export const ALLOWED_HERO_LAYOUTS: ReadonlySet<HeroLayout> = new Set([
 export interface HeroLayoutOption {
   id: HeroLayout;
   label: string;
+  labelEs: string;
   description: string;
+  descriptionEs: string;
 }
 
 export const HERO_LAYOUT_OPTIONS: HeroLayoutOption[] = [
-  { id: 'center', label: 'Centro', description: 'Foto completa con título y botón centrados' },
-  { id: 'left', label: 'Izquierda', description: 'Foto completa con texto abajo a la izquierda' },
-  { id: 'split', label: 'Dividido', description: 'Panel de título a la izquierda y foto a la derecha' },
-  { id: 'frame', label: 'Marco', description: 'Foto completa con marco fino interior' },
-  { id: 'editorial', label: 'Raya', description: 'Foto completa con líneas horizontales editoriales' },
-  { id: 'classic', label: 'Clásico', description: 'Foto panorámica arriba y bloque de título abajo' },
+  {
+    id: 'center',
+    label: 'Center',
+    labelEs: 'Centro',
+    description: 'Full-bleed photo with centered title and button',
+    descriptionEs: 'Foto completa con título y botón centrados',
+  },
+  {
+    id: 'left',
+    label: 'Left',
+    labelEs: 'Izquierda',
+    description: 'Full-bleed photo with bottom-left typography',
+    descriptionEs: 'Foto completa con texto abajo a la izquierda',
+  },
+  {
+    id: 'split',
+    label: 'Split',
+    labelEs: 'Dividido',
+    description: 'Title panel on the left and cover photo on the right',
+    descriptionEs: 'Panel de título a la izquierda y foto a la derecha',
+  },
+  {
+    id: 'frame',
+    label: 'Frame',
+    labelEs: 'Marco',
+    description: 'Full-bleed photo with crisp inner border frame',
+    descriptionEs: 'Foto completa con marco fino interior',
+  },
+  {
+    id: 'editorial',
+    label: 'Rule',
+    labelEs: 'Raya',
+    description: 'Full-bleed photo with horizontal editorial rules',
+    descriptionEs: 'Foto completa con líneas horizontales editoriales',
+  },
+  {
+    id: 'classic',
+    label: 'Classic',
+    labelEs: 'Clásico',
+    description: 'Panoramic cover above and title block below',
+    descriptionEs: 'Foto panorámica arriba y bloque de título abajo',
+  },
 ];
 
 export function resolveHeroLayout(value?: string | null): HeroLayout {
@@ -48,17 +87,36 @@ const SPANISH_MONTHS = [
   'diciembre',
 ];
 
-/**
- * Formats an ISO-8601 date (`YYYY-MM-DD`) into Spanish display style
- * (e.g. `2026-12-12` -> `12 de diciembre de 2026`).
- */
+const ENGLISH_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
 export function formatGalleryDateEs(isoDate: string): string {
+  return formatGalleryDate(isoDate, 'es');
+}
+
+export function formatGalleryDate(isoDate: string, lang: Lang = 'en'): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
   if (!match) return isoDate;
   const year = Number(match[1]);
   const monthIdx = Number(match[2]) - 1;
   const day = Number(match[3]);
-  const monthName = SPANISH_MONTHS[monthIdx];
-  if (!monthName || day < 1 || day > 31) return isoDate;
-  return `${day} de ${monthName} de ${year}`;
+  if (day < 1 || day > 31) return isoDate;
+  if (lang === 'es') {
+    const monthName = SPANISH_MONTHS[monthIdx];
+    return monthName ? `${day} de ${monthName} de ${year}` : isoDate;
+  }
+  const monthName = ENGLISH_MONTHS[monthIdx];
+  return monthName ? `${monthName} ${day}, ${year}` : isoDate;
 }
