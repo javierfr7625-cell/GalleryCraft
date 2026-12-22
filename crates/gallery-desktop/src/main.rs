@@ -1,6 +1,7 @@
 //! GalleryCraft Desktop — Native Rust WebView2 shell (`tao` + `wry`)
 //! rendering the exact CSS & React `/studio` experience from `apps/gallery-web/dist`.
 
+#![windows_subsystem = "windows"]
 #![forbid(unsafe_code)]
 #![deny(
   clippy::unwrap_used,
