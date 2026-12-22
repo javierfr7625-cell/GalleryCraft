@@ -179,6 +179,33 @@ dialog::backdrop {
   }
 }
 
+/* Mobile lightbox swipe guide animation */
+@keyframes gc-swipe-hint {
+  0%,
+  100% {
+    transform: translateX(0);
+    opacity: 0.72;
+  }
+  25% {
+    transform: translateX(-10px);
+    opacity: 1;
+  }
+  75% {
+    transform: translateX(10px);
+    opacity: 1;
+  }
+}
+
+.gc-swipe-hint-anim {
+  animation: gc-swipe-hint 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gc-swipe-hint-anim {
+    animation: none;
+  }
+}
+
 @keyframes gc-tunnel-breathe {
   0%,
   100% {

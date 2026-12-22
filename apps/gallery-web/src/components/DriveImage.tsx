@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import { buildThumbFallbackChain } from '../lib/providers';
 
 interface DriveImageProps {
@@ -15,6 +15,7 @@ interface DriveImageProps {
   style?: React.CSSProperties;
   preserveNaturalAspect?: boolean;
   preferredSize?: number;
+  showLoader?: boolean;
   onDoubleClick?: () => void;
   onImageLoad?: () => void;
   onImageFail?: () => void;
@@ -39,18 +40,22 @@ export function DriveImage({
   style,
   preserveNaturalAspect = false,
   preferredSize = 1200,
+  showLoader = false,
   onDoubleClick,
   onImageLoad,
   onImageFail,
 }: DriveImageProps) {
   const candidates = useMemo(() => buildThumbFallbackChain(src, photoId, preferredSize), [src, photoId, preferredSize]);
   const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [naturalRatio, setNaturalRatio] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setAttempt(0);
+    setLoaded(false);
     setFailed(false);
     setNaturalRatio(null);
     return () => {
@@ -59,6 +64,13 @@ export function DriveImage({
   }, [src, photoId]);
 
   const currentSrc = candidates[Math.min(attempt, candidates.length - 1)] ?? src;
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [currentSrc]);
 
   const handleError = () => {
     if (attempt + 1 < candidates.length) {
@@ -102,6 +114,7 @@ export function DriveImage({
   }
 
   const handleLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    setLoaded(true);
     onImageLoad?.();
     if (!preserveNaturalAspect) return;
     const img = event.currentTarget;
@@ -114,8 +127,9 @@ export function DriveImage({
     ? { ...style, aspectRatio: naturalRatio }
     : style;
 
-  return (
+  const imgEl = (
     <img
+      ref={imgRef}
       src={currentSrc}
       alt={alt}
       width={width}
@@ -131,5 +145,25 @@ export function DriveImage({
       className={className}
       style={mergedStyle}
     />
+  );
+
+  if (!showLoader) {
+    return imgEl;
+  }
+
+  return (
+    <div className="relative flex items-center justify-center">
+      {!loaded ? (
+        <div
+          aria-label="Cargando imagen"
+          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+        >
+          <div className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-[#0a0a0c]/80 backdrop-blur-sm">
+            <Loader2 size={20} className="animate-spin text-[#2d81ff]" aria-hidden="true" />
+          </div>
+        </div>
+      ) : null}
+      {imgEl}
+    </div>
   );
 }

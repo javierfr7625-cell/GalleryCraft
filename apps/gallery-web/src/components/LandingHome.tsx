@@ -275,31 +275,6 @@ export function LandingHome({
                 : 'Publish your gallery straight from Google Drive in under a minute. No client accounts required, and your originals stay under your control.'}
             </p>
 
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-              <a
-                href="/studio"
-                className="hud-label flex h-[40px] items-center gap-2 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[10px] text-[var(--invert-fg)] no-underline transition-opacity hover:opacity-90"
-              >
-                <Camera size={13} aria-hidden="true" />
-                {isEs ? 'Ir a Studio' : 'Open Studio'}
-              </a>
-              <a
-                href="/g/ejemplo"
-                className="hud-label flex h-[40px] items-center gap-2 rounded-[3px] border border-[var(--line-strong)] bg-[var(--panel)]/85 px-5 text-[10px] text-[var(--ink-strong)] no-underline backdrop-blur-sm transition-colors hover:bg-[var(--wash-hover)]"
-              >
-                <LayoutGrid size={13} aria-hidden="true" />
-                {isEs ? 'Ver ejemplo' : 'View Example'}
-              </a>
-              <a
-                href="/downloads/GalleryCraft-Desktop-win-x64.zip"
-                download
-                className="hud-label flex h-[40px] items-center gap-2 rounded-[3px] border border-[var(--accent)]/50 bg-[var(--wash-selected)] px-4 text-[10px] text-[var(--accent-ink)] no-underline backdrop-blur-sm transition-colors hover:border-[var(--accent)]"
-              >
-                <Download size={13} aria-hidden="true" />
-                {isEs ? 'Desktop (Win)' : 'Desktop (Win)'}
-              </a>
-            </div>
-
             <div className="mt-7 w-full max-w-[430px]">
               <p className="hud-label mb-2 flex items-center justify-center gap-1.5 text-[10px] text-[var(--muted)]">
                 <Search size={11} className="text-[var(--accent-ink)]" aria-hidden="true" />
@@ -330,6 +305,36 @@ export function LandingHome({
                   {finderError}
                 </p>
               ) : null}
+            </div>
+
+            <div className="mt-7 w-full max-w-xl border-t border-[var(--line)] pt-5">
+              <p className="hud-label mb-3 text-[10px] text-[var(--muted)]">
+                {isEs ? '¿Eres fotógrafo?' : 'Are you a photographer?'}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <a
+                  href="/studio"
+                  className="hud-label flex h-[40px] items-center gap-2 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[10px] text-[var(--invert-fg)] no-underline transition-opacity hover:opacity-90"
+                >
+                  <Camera size={13} aria-hidden="true" />
+                  {isEs ? 'Ir a Studio' : 'Open Studio'}
+                </a>
+                <a
+                  href="/g/ejemplo"
+                  className="hud-label flex h-[40px] items-center gap-2 rounded-[3px] border border-[var(--line-strong)] bg-[var(--panel)]/85 px-5 text-[10px] text-[var(--ink-strong)] no-underline backdrop-blur-sm transition-colors hover:bg-[var(--wash-hover)]"
+                >
+                  <LayoutGrid size={13} aria-hidden="true" />
+                  {isEs ? 'Ver ejemplo' : 'View Example'}
+                </a>
+                <a
+                  href="/downloads/GalleryCraft-Desktop-win-x64.zip"
+                  download
+                  className="hud-label flex h-[40px] items-center gap-2 rounded-[3px] border border-[var(--accent)]/50 bg-[var(--wash-selected)] px-4 text-[10px] text-[var(--accent-ink)] no-underline backdrop-blur-sm transition-colors hover:border-[var(--accent)]"
+                >
+                  <Download size={13} aria-hidden="true" />
+                  Desktop (Win)
+                </a>
+              </div>
             </div>
 
             <p className="hud-label mt-7 text-[9px] tracking-[0.18em] text-[var(--faint)] sm:text-[10px]">

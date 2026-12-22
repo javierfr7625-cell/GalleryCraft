@@ -5,11 +5,13 @@ import {
   Download,
   Heart,
   Minus,
+  MoveHorizontal,
   Plus,
   RotateCcw,
   X,
 } from 'lucide-react';
 import { useLang } from '../lib/i18n';
+import { buildThumbFallbackChain } from '../lib/providers';
 import type { FlattenedPhoto } from '../lib/types';
 import { DriveImage } from './DriveImage';
 
@@ -40,7 +42,11 @@ export function Lightbox({
   const isEs = lang === 'es';
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [swipeX, setSwipeX] = useState(0);
+  const [swipeTransition, setSwipeTransition] = useState(false);
+  const [showSwipeGuide, setShowSwipeGuide] = useState(true);
   const [showHud, setShowHud] = useState(true);
+  const swipeTimerRef = useRef<number | null>(null);
 
   const photo = activeIndex !== null ? photos[activeIndex] ?? null : null;
   const isOpen = photo !== null;
@@ -56,9 +62,49 @@ export function Lightbox({
     }
   }, [isOpen]);
 
+  // Hide mobile swipe guide automatically after 3.5s when lightbox opens
+  useEffect(() => {
+    if (!isOpen || photos.length <= 1) return;
+    setShowSwipeGuide(true);
+    const timer = window.setTimeout(() => setShowSwipeGuide(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, photos.length]);
+
+  // Preload next 2 photos (and previous 1) in browser cache for instant swipe
+  useEffect(() => {
+    if (!isOpen || activeIndex === null || photos.length <= 1) return;
+    const len = photos.length;
+    const indicesToPreload = [
+      (activeIndex + 1) % len,
+      (activeIndex + 2) % len,
+      (activeIndex - 1 + len) % len,
+    ];
+    const uniqueIndices = Array.from(new Set(indicesToPreload)).filter((i) => i !== activeIndex);
+    const preloaded: HTMLImageElement[] = [];
+
+    for (const idx of uniqueIndices) {
+      const target = photos[idx];
+      if (!target) continue;
+      const src = buildThumbFallbackChain(target.thumb_url, target.id, 2000)[0] ?? target.thumb_url;
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      img.src = src;
+      preloaded.push(img);
+    }
+
+    return () => {
+      preloaded.length = 0;
+    };
+  }, [isOpen, activeIndex, photos]);
+
   useEffect(() => {
     setZoom(1);
     setOffset({ x: 0, y: 0 });
+    setSwipeTransition(false);
+    setSwipeX(0);
+    return () => {
+      if (swipeTimerRef.current !== null) window.clearTimeout(swipeTimerRef.current);
+    };
   }, [activeIndex]);
 
   useEffect(() => {
@@ -103,11 +149,26 @@ export function Lightbox({
     onClose();
   };
 
+  const triggerSwipeNavigate = (direction: 1 | -1) => {
+    if (activeIndex === null || photos.length <= 1) return;
+    setShowSwipeGuide(false);
+    setSwipeTransition(true);
+    setSwipeX(direction === 1 ? -window.innerWidth : window.innerWidth);
+    if (swipeTimerRef.current !== null) window.clearTimeout(swipeTimerRef.current);
+    swipeTimerRef.current = window.setTimeout(() => {
+      const nextIdx = (activeIndex + direction + photos.length) % photos.length;
+      setSwipeTransition(false);
+      setSwipeX(0);
+      onChangeIndex(nextIdx);
+    }, 220);
+  };
+
   const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (zoom > 1) {
       panOrigin.current = { x: event.clientX, y: event.clientY, ox: offset.x, oy: offset.y };
     } else {
       pointerStartX.current = event.clientX;
+      setSwipeTransition(false);
     }
   };
 
@@ -117,6 +178,9 @@ export function Lightbox({
         x: panOrigin.current.ox + (event.clientX - panOrigin.current.x),
         y: panOrigin.current.oy + (event.clientY - panOrigin.current.y),
       });
+    } else if (pointerStartX.current !== null && zoom === 1 && photos.length > 1) {
+      const delta = event.clientX - pointerStartX.current;
+      setSwipeX(delta);
     }
   };
 
@@ -127,10 +191,15 @@ export function Lightbox({
     }
     if (pointerStartX.current !== null && activeIndex !== null && photos.length > 1) {
       const delta = event.clientX - pointerStartX.current;
-      if (Math.abs(delta) > 55) {
-        if (delta < 0) onChangeIndex((activeIndex + 1) % photos.length);
-        else onChangeIndex((activeIndex - 1 + photos.length) % photos.length);
+      if (Math.abs(delta) > 50) {
+        triggerSwipeNavigate(delta < 0 ? 1 : -1);
+      } else {
+        setSwipeTransition(true);
+        setSwipeX(0);
       }
+    } else {
+      setSwipeTransition(true);
+      setSwipeX(0);
     }
     pointerStartX.current = null;
   };
@@ -199,7 +268,7 @@ export function Lightbox({
 
           {/* Interactive viewport */}
           <div
-            className={`relative flex flex-1 items-center justify-center overflow-hidden bg-[#060607] select-none ${
+            className={`relative flex flex-1 touch-pan-y items-center justify-center overflow-hidden bg-[#060607] select-none ${
               zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
             }`}
             onPointerDown={handleStagePointerDown}
@@ -208,37 +277,117 @@ export function Lightbox({
             onPointerCancel={() => {
               panOrigin.current = null;
               pointerStartX.current = null;
+              setSwipeTransition(true);
+              setSwipeX(0);
             }}
           >
-            <DriveImage
-              src={photo.thumb_url}
-              photoId={photo.id}
-              alt={photo.alt ?? photo.filename}
-              loading="eager"
-              preferredSize={2000}
-              draggable={false}
-              onDoubleClick={() => {
-                if (zoom > 1) {
+            {zoom > 1 ? (
+              <DriveImage
+                key={photo.id}
+                src={photo.thumb_url}
+                photoId={photo.id}
+                alt={photo.alt ?? photo.filename}
+                loading="eager"
+                preferredSize={2000}
+                showLoader
+                draggable={false}
+                onDoubleClick={() => {
                   setZoom(1);
                   setOffset({ x: 0, y: 0 });
-                } else {
-                  setZoom(2);
-                }
-              }}
-              style={{
-                transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${zoom})`,
-                transition: panOrigin.current ? 'none' : 'transform 160ms ease-out',
-              }}
-              className="max-h-[calc(100dvh-132px)] max-w-[calc(100vw-24px)] object-contain sm:max-w-[calc(100vw-112px)]"
-            />
+                }}
+                style={{
+                  transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${zoom})`,
+                  transition: panOrigin.current ? 'none' : 'transform 160ms ease-out',
+                }}
+                className="max-h-[calc(100dvh-132px)] max-w-[calc(100vw-24px)] object-contain sm:max-w-[calc(100vw-112px)]"
+              />
+            ) : (
+              <div
+                className="flex h-full w-full items-center"
+                style={{
+                  transform: `translate3d(${swipeX}px, 0, 0)`,
+                  transition: swipeTransition ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+                }}
+              >
+                {photos.length > 1 ? (
+                  <div className="flex h-full w-full shrink-0 -translate-x-full items-center justify-center">
+                    {(() => {
+                      const prevPhoto = photos[(activeIndex - 1 + photos.length) % photos.length];
+                      return (
+                        <DriveImage
+                          key={`prev-${prevPhoto.id}`}
+                          src={prevPhoto.thumb_url}
+                          photoId={prevPhoto.id}
+                          alt={prevPhoto.alt ?? prevPhoto.filename}
+                          loading="eager"
+                          preferredSize={2000}
+                          showLoader
+                          draggable={false}
+                          className="max-h-[calc(100dvh-132px)] max-w-[calc(100vw-24px)] object-contain sm:max-w-[calc(100vw-112px)]"
+                        />
+                      );
+                    })()}
+                  </div>
+                ) : null}
 
+                <div className="flex h-full w-full shrink-0 items-center justify-center" style={photos.length > 1 ? { marginLeft: '-100%' } : undefined}>
+                  <DriveImage
+                    key={photo.id}
+                    src={photo.thumb_url}
+                    photoId={photo.id}
+                    alt={photo.alt ?? photo.filename}
+                    loading="eager"
+                    preferredSize={2000}
+                    showLoader
+                    draggable={false}
+                    onDoubleClick={() => setZoom(2)}
+                    className="max-h-[calc(100dvh-132px)] max-w-[calc(100vw-24px)] object-contain sm:max-w-[calc(100vw-112px)]"
+                  />
+                </div>
+
+                {photos.length > 1 ? (
+                  <div className="flex h-full w-full shrink-0 items-center justify-center">
+                    {(() => {
+                      const nextPhoto = photos[(activeIndex + 1) % photos.length];
+                      return (
+                        <DriveImage
+                          key={`next-${nextPhoto.id}`}
+                          src={nextPhoto.thumb_url}
+                          photoId={nextPhoto.id}
+                          alt={nextPhoto.alt ?? nextPhoto.filename}
+                          loading="eager"
+                          preferredSize={2000}
+                          showLoader
+                          draggable={false}
+                          className="max-h-[calc(100dvh-132px)] max-w-[calc(100vw-24px)] object-contain sm:max-w-[calc(100vw-112px)]"
+                        />
+                      );
+                    })()}
+                  </div>
+                ) : null}
+              </div>
+            )}
+
+            {/* Mobile animated swipe guide (hidden on desktop/sm+) */}
+            {photos.length > 1 && showSwipeGuide ? (
+              <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 -translate-x-1/2 sm:hidden">
+                <div className="gc-swipe-hint-anim flex items-center gap-2 rounded-full border border-white/20 bg-[#0a0a0c]/85 px-3.5 py-1.5 backdrop-blur-md">
+                  <MoveHorizontal size={14} className="text-[#2d81ff]" aria-hidden="true" />
+                  <span className="hud-label text-[10px] text-white/90">
+                    {isEs ? 'Desliza para navegar' : 'Swipe to navigate'}
+                  </span>
+                </div>
+              </div>
+            ) : null}
+
+            {/* Desktop arrows only (hidden on mobile where swipe is used) */}
             {photos.length > 1 ? (
               <>
                 <button
                   type="button"
                   onClick={() => onChangeIndex((activeIndex - 1 + photos.length) % photos.length)}
                   aria-label={isEs ? 'Foto anterior' : 'Previous photo'}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 flex h-10 w-10 cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#101014]/85 text-[#f2f1ee] backdrop-blur hover:border-white/40 hover:bg-[#1e1f22]"
+                  className="absolute left-3 top-1/2 hidden -translate-y-1/2 cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#101014]/85 text-[#f2f1ee] backdrop-blur hover:border-white/40 hover:bg-[#1e1f22] sm:flex sm:h-10 sm:w-10"
                 >
                   <ChevronLeft size={18} strokeWidth={1.75} />
                 </button>
@@ -246,7 +395,7 @@ export function Lightbox({
                   type="button"
                   onClick={() => onChangeIndex((activeIndex + 1) % photos.length)}
                   aria-label={isEs ? 'Siguiente foto' : 'Next photo'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 flex h-10 w-10 cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#101014]/85 text-[#f2f1ee] backdrop-blur hover:border-white/40 hover:bg-[#1e1f22]"
+                  className="absolute right-3 top-1/2 hidden -translate-y-1/2 cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#101014]/85 text-[#f2f1ee] backdrop-blur hover:border-white/40 hover:bg-[#1e1f22] sm:flex sm:h-10 sm:w-10"
                 >
                   <ChevronRight size={18} strokeWidth={1.75} />
                 </button>
