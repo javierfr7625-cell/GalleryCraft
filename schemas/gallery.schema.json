@@ -33,6 +33,11 @@
       "minLength": 1,
       "description": "Photo ID used as the hero cover image."
     },
+    "hero_layout": {
+      "type": "string",
+      "enum": ["center", "left", "split", "frame", "editorial", "classic"],
+      "description": "Optional cover/hero presentation preset. Defaults to \"center\"."
+    },
     "photographer": {
       "type": "string",
       "maxLength": 120,

@@ -1,4 +1,5 @@
-import type { FlattenedPhoto, GalleryManifest, GalleryPhoto, GallerySection, StorageProvider } from './types';
+import { ALLOWED_HERO_LAYOUTS } from './hero';
+import type { FlattenedPhoto, GalleryManifest, GalleryPhoto, GallerySection, HeroLayout, StorageProvider } from './types';
 
 const ALLOWED_PROVIDERS: ReadonlySet<StorageProvider> = new Set([
   'gdrive',
@@ -56,6 +57,14 @@ export function validateManifest(input: unknown): ManifestValidation {
   }
   if (!isNonEmptyString(raw.cover_id)) {
     errors.push('Field "cover_id" must be a non-empty string.');
+  }
+  let heroLayout: HeroLayout | undefined;
+  if (raw.hero_layout !== undefined && raw.hero_layout !== null) {
+    if (typeof raw.hero_layout === 'string' && ALLOWED_HERO_LAYOUTS.has(raw.hero_layout as HeroLayout)) {
+      heroLayout = raw.hero_layout as HeroLayout;
+    } else {
+      errors.push('Field "hero_layout" must be one of: center, left, split, frame, editorial, classic.');
+    }
   }
 
   const sections: GallerySection[] = [];
@@ -137,6 +146,7 @@ export function validateManifest(input: unknown): ManifestValidation {
       date: (raw.date as string).trim(),
       provider: raw.provider as StorageProvider,
       cover_id: (raw.cover_id as string).trim(),
+      hero_layout: heroLayout,
       photographer: isNonEmptyString(raw.photographer) ? raw.photographer.trim() : undefined,
       description: isNonEmptyString(raw.description) ? raw.description.trim() : undefined,
       sections,

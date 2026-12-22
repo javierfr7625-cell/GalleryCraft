@@ -30,8 +30,8 @@ pub fn extract_drive_id(input: &str) -> Option<&str> {
 }
 
 pub fn thumbnail_url(file_id: &str, width_px: u32) -> String {
-  let clamped = width_px.clamp(200, 2400);
-  format!("https://drive.google.com/thumbnail?id={file_id}&sz=w{clamped}")
+  let clamped = width_px.clamp(200, 2000);
+  format!("https://lh3.googleusercontent.com/d/{file_id}=w{clamped}")
 }
 
 pub fn download_url(file_id: &str) -> String {
@@ -60,6 +60,6 @@ mod tests {
   #[test]
   fn clamps_thumbnail_dimensions() {
     let url = thumbnail_url("1AbCdEfGhIjKlMnOpQrStUvWxYz123456", 9999);
-    assert!(url.ends_with("sz=w2400"));
+    assert!(url.ends_with("=w2000"));
   }
 }

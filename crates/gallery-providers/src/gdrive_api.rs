@@ -23,6 +23,7 @@ pub const DRIVE_FILES_ENDPOINT: &str = "https://www.googleapis.com/drive/v3/file
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriveAuthConfig {
   pub client_id: String,
+  pub client_secret: Option<String>,
   pub redirect_port: u16,
   pub scope: String,
 }
@@ -84,16 +85,27 @@ struct RawDriveFile {
 struct RawImageMeta {
   width: Option<u32>,
   height: Option<u32>,
+  rotation: Option<u32>,
 }
 
 impl DriveAuthConfig {
   pub fn new(client_id: impl Into<String>, redirect_port: u16) -> Result<Self, DriveApiError> {
+    Self::with_secret(client_id, None, redirect_port)
+  }
+
+  pub fn with_secret(
+    client_id: impl Into<String>,
+    client_secret: Option<String>,
+    redirect_port: u16,
+  ) -> Result<Self, DriveApiError> {
     let client_id = client_id.into().trim().to_string();
     if client_id.is_empty() {
       return Err(DriveApiError::MissingClientId);
     }
+    let client_secret = client_secret.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     Ok(Self {
       client_id,
+      client_secret,
       redirect_port,
       scope: DEFAULT_SCOPE.to_string(),
     })
@@ -143,7 +155,7 @@ pub fn list_folders_url(page_size: u32) -> String {
 
 pub fn list_folder_images_url(folder_id: &str, page_size: u32) -> String {
   let query = format!("'{folder_id}' in parents and trashed=false and mimeType contains 'image/'");
-  let fields = "files(id,name,mimeType,thumbnailLink,imageMediaMetadata(width,height))";
+  let fields = "files(id,name,mimeType,thumbnailLink,imageMediaMetadata(width,height,rotation))";
   format!(
     "{DRIVE_FILES_ENDPOINT}?q={}&fields={}&orderBy=name&pageSize={}",
     percent_encode(&query),
@@ -180,7 +192,16 @@ pub fn parse_drive_images_response(body: &str) -> Result<Vec<DriveImageItem>, Dr
       .map(|file| {
         let (width, height) = file
           .image_media_metadata
-          .map(|meta| (meta.width.unwrap_or(1600).max(1), meta.height.unwrap_or(1067).max(1)))
+          .map(|meta| {
+            let raw_w = meta.width.unwrap_or(1600).max(1);
+            let raw_h = meta.height.unwrap_or(1067).max(1);
+            let rot = meta.rotation.unwrap_or(0);
+            if matches!(rot, 90 | 270 | 1 | 3) {
+              (raw_h, raw_w)
+            } else {
+              (raw_w, raw_h)
+            }
+          })
           .unwrap_or((1600, 1067));
         DriveImageItem {
           id: file.id,
@@ -208,10 +229,8 @@ pub fn build_manifest_from_folder(
     .map(|img| GalleryPhoto {
       id: img.id.clone(),
       filename: img.name.clone(),
-      thumb_url: img
-        .thumbnail_link
-        .clone()
-        .unwrap_or_else(|| thumbnail_url(&img.id, 1200)),
+      // Always use our high-res lh3 thumbnail URL instead of Drive API's tiny `=s220` thumbnailLink.
+      thumb_url: thumbnail_url(&img.id, 1200),
       download_url: download_url(&img.id),
       width: img.width,
       height: img.height,
@@ -230,6 +249,7 @@ pub fn build_manifest_from_folder(
     date: date_iso.to_string(),
     provider: StorageProvider::Gdrive,
     cover_id,
+    hero_layout: None,
     photographer,
     description: Some(format!("Imported from Google Drive folder {}", folder.name)),
     sections: vec![GallerySection {
@@ -245,106 +265,6 @@ pub fn build_folder_share_link(web_base_url: &str, folder_id: &str) -> Result<St
     .map_err(|err| DriveApiError::ShortLinkFailed(err.to_string()))?;
   let trimmed_base = web_base_url.trim_end_matches('/');
   Ok(format!("{trimmed_base}/?g={token}"))
-}
-
-/// Explicitly labeled DEMO folders used in desktop UI preview before real OAuth sign-in.
-pub fn demo_folders() -> Vec<DriveFolder> {
-  vec![
-    DriveFolder {
-      id: "1DemoBodaValeriaMateo2026Folder01".to_string(),
-      name: "Boda — Valeria & Mateo".to_string(),
-      modified_time: Some("2026-10-18".to_string()),
-      photo_count_hint: Some(4),
-    },
-    DriveFolder {
-      id: "1DemoEditorialArquitectura2026F02".to_string(),
-      name: "Editorial — Estudio Norte".to_string(),
-      modified_time: Some("2026-11-04".to_string()),
-      photo_count_hint: Some(2),
-    },
-    DriveFolder {
-      id: "1DemoRetratosEstudioMonocromo2F03".to_string(),
-      name: "Retratos — Monocromo".to_string(),
-      modified_time: Some("2026-12-09".to_string()),
-      photo_count_hint: Some(2),
-    },
-  ]
-}
-
-/// Explicitly labeled DEMO image entries for a preview folder.
-pub fn demo_folder_images(folder_id: &str) -> Vec<DriveImageItem> {
-  match folder_id {
-    "1DemoEditorialArquitectura2026F02" => vec![
-      DriveImageItem {
-        id: "1DemoImgArc01000000000000000001".to_string(),
-        name: "ARC_001_courtyard_light.jpg".to_string(),
-        mime_type: "image/jpeg".to_string(),
-        width: 4000,
-        height: 2667,
-        thumbnail_link: None,
-      },
-      DriveImageItem {
-        id: "1DemoImgArc02000000000000000002".to_string(),
-        name: "ARC_002_spiral_travertine.jpg".to_string(),
-        mime_type: "image/jpeg".to_string(),
-        width: 2667,
-        height: 4000,
-        thumbnail_link: None,
-      },
-    ],
-    "1DemoRetratosEstudioMonocromo2F03" => vec![
-      DriveImageItem {
-        id: "1DemoImgPor01000000000000000001".to_string(),
-        name: "POR_001_monolith.jpg".to_string(),
-        mime_type: "image/jpeg".to_string(),
-        width: 2667,
-        height: 4000,
-        thumbnail_link: None,
-      },
-      DriveImageItem {
-        id: "1DemoImgPor02000000000000000002".to_string(),
-        name: "POR_002_orchid_light.jpg".to_string(),
-        mime_type: "image/jpeg".to_string(),
-        width: 2667,
-        height: 4000,
-        thumbnail_link: None,
-      },
-    ],
-    _ => vec![
-      DriveImageItem {
-        id: "1DemoImgWed01000000000000000001".to_string(),
-        name: "IMG_001_ceremonia.jpg".to_string(),
-        mime_type: "image/jpeg".to_string(),
-        width: 4000,
-        height: 2667,
-        thumbnail_link: None,
-      },
-      DriveImageItem {
-        id: "1DemoImgWed02000000000000000002".to_string(),
-        name: "IMG_002_alianzas.jpg".to_string(),
-        mime_type: "image/jpeg".to_string(),
-        width: 2667,
-        height: 4000,
-        thumbnail_link: None,
-      },
-      DriveImageItem {
-        id: "1DemoImgWed03000000000000000003".to_string(),
-        name: "IMG_003_banquete.jpg".to_string(),
-        mime_type: "image/jpeg".to_string(),
-        width: 4000,
-        height: 2667,
-        thumbnail_link: None,
-      },
-      DriveImageItem {
-        id: "1DemoImgWed04000000000000000004".to_string(),
-        name: "IMG_004_terraza.jpg".to_string(),
-        mime_type: "image/jpeg".to_string(),
-        width: 4000,
-        height: 2667,
-        thumbnail_link: None,
-      },
-    ],
-  }
 }
 
 fn percent_encode(input: &str) -> String {
@@ -390,11 +310,27 @@ mod tests {
     assert_eq!(folders.len(), 1);
     assert_eq!(folders[0].name, "Ceremonia");
 
-    let images = demo_folder_images(&folders[0].id);
+    let images = vec![DriveImageItem {
+      id: "1TestImg010000000000000000001".to_string(),
+      name: "IMG_001.jpg".to_string(),
+      mime_type: "image/jpeg".to_string(),
+      width: 4000,
+      height: 2667,
+      thumbnail_link: None,
+    }];
     let manifest = build_manifest_from_folder(&folders[0], "2026-10-18", Some("Estudio".to_string()), &images);
     assert_eq!(manifest.validate(), Ok(()));
-    assert!(manifest.sections[0].photos[0].thumb_url.contains("thumbnail?id="));
+    assert!(manifest.sections[0].photos[0].thumb_url.contains("lh3.googleusercontent.com/d/"));
     assert!(manifest.sections[0].photos[0].download_url.contains("uc?export=download"));
+  }
+
+  #[test]
+  fn swaps_dimensions_when_exif_rotation_is_portrait() {
+    let json = r#"{"files":[{"id":"1PhotoRot1234567890123456","name":"DSC_01.JPG","mimeType":"image/jpeg","imageMediaMetadata":{"width":7008,"height":4672,"rotation":1}}]}"#;
+    let items = parse_drive_images_response(json).expect("parse images");
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].width, 4672);
+    assert_eq!(items[0].height, 7008);
   }
 
   #[test]

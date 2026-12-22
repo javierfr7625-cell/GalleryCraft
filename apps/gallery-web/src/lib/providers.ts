@@ -324,27 +324,34 @@ export function extractDriveId(input: string): string | null {
 /**
  * Builds the Google Drive thumbnail URL (rate-limit friendly direct CDN endpoint).
  */
-export function buildDriveThumbUrl(fileId: string, sizePx = 1000): string {
-  const clamped = Math.max(200, Math.min(2000, sizePx));
+export function buildDriveThumbUrl(fileId: string, sizePx = 1200): string {
+  const clamped = Math.max(200, Math.min(2400, sizePx));
   return `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w${clamped}`;
 }
 
 /**
- * Returns an ordered fallback list of thumbnail URLs for Google Drive photos.
- * Helps recover from Google CDN 429 throttling, referrer blocks, or very large originals (e.g. 33 MP).
+ * Returns an ordered fallback list of crisp thumbnail URLs for Google Drive photos.
+ * Automatically upgrades tiny Drive API `=s220` URLs to `preferredSize` so covers,
+ * grids, and lightbox views always stay sharp while preserving fallback sizes if throttled.
  */
-export function buildThumbFallbackChain(primaryUrl: string, photoId?: string): string[] {
-  const candidates: string[] = [primaryUrl];
+export function buildThumbFallbackChain(primaryUrl: string, photoId?: string, preferredSize = 1200): string[] {
   const driveId = photoId && DRIVE_FILE_ID_RE.test(photoId) ? photoId : extractDriveId(primaryUrl);
+  const candidates: string[] = [];
+
   if (driveId) {
     const encoded = encodeURIComponent(driveId);
+    const size = Math.max(640, Math.min(2400, preferredSize));
     candidates.push(
+      `https://lh3.googleusercontent.com/d/${encoded}=w${size}`,
+      `https://drive.google.com/thumbnail?id=${encoded}&sz=w${size}`,
       `https://lh3.googleusercontent.com/d/${encoded}=w1000`,
       `https://drive.google.com/thumbnail?id=${encoded}&sz=w1000`,
-      `https://drive.google.com/thumbnail?id=${encoded}&sz=w640`,
-      `https://lh3.googleusercontent.com/d/${encoded}=w640`
+      `https://drive.google.com/thumbnail?id=${encoded}&sz=w640`
     );
+  } else {
+    candidates.push(primaryUrl);
   }
+
   return [...new Set(candidates)];
 }
 

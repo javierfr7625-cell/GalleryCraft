@@ -12,4 +12,5 @@
 
 pub mod gdrive;
 pub mod gdrive_api;
+pub mod gdrive_client;
 pub mod shortlink;

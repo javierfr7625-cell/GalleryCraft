@@ -1,28 +1,121 @@
 import React, { useState } from 'react';
-import { ArrowRight, Camera, Eye, Search } from 'lucide-react';
-import { DEMO_MANIFEST } from '../lib/demo';
+import { ArrowRight, Camera, FolderOpen, Link2, Search, Sparkles } from 'lucide-react';
 import { extractGallerySlug } from '../lib/providers';
-import { flattenPhotos } from '../lib/schema';
-import { DriveImage } from './DriveImage';
+import type { FlattenedPhoto } from '../lib/types';
+import { GalleryTile } from './GalleryTile';
+import { Lightbox } from './Lightbox';
 import { TopBar } from './TopBar';
 
 interface LandingHomeProps {
   loadError: string | null;
   onOpenByQuery: (value: string) => void;
-  onExploreDemo: () => void;
   onOpenSourceModal: () => void;
 }
+
+const EXAMPLE_PHOTOS: FlattenedPhoto[] = [
+  {
+    id: 'EX-01',
+    filename: 'IMG_001_courtyard_light.svg',
+    thumb_url: '/demo/01_courtyard_light.svg',
+    download_url: '/demo/01_courtyard_light.svg',
+    width: 1600,
+    height: 1067,
+    alt: 'Patio arquitectónico con luz lateral',
+    sectionName: 'Ejemplo',
+    sectionIndex: 0,
+    globalIndex: 0,
+  },
+  {
+    id: 'EX-02',
+    filename: 'IMG_002_spiral_travertine.svg',
+    thumb_url: '/demo/02_spiral_travertine.svg',
+    download_url: '/demo/02_spiral_travertine.svg',
+    width: 1067,
+    height: 1600,
+    alt: 'Escalera de travertino en vertical',
+    sectionName: 'Ejemplo',
+    sectionIndex: 0,
+    globalIndex: 1,
+  },
+  {
+    id: 'EX-03',
+    filename: 'IMG_003_arch_window.svg',
+    thumb_url: '/demo/03_arch_window.svg',
+    download_url: '/demo/03_arch_window.svg',
+    width: 1600,
+    height: 1067,
+    alt: 'Ventanal en arco y haz de luz',
+    sectionName: 'Ejemplo',
+    sectionIndex: 0,
+    globalIndex: 2,
+  },
+  {
+    id: 'EX-04',
+    filename: 'IMG_004_orchid_chiaroscuro.svg',
+    thumb_url: '/demo/04_orchid_chiaroscuro.svg',
+    download_url: '/demo/04_orchid_chiaroscuro.svg',
+    width: 1067,
+    height: 1600,
+    alt: 'Composición botánica en claroscuro',
+    sectionName: 'Ejemplo',
+    sectionIndex: 0,
+    globalIndex: 3,
+  },
+  {
+    id: 'EX-05',
+    filename: 'IMG_005_pavilion_dusk.svg',
+    thumb_url: '/demo/05_pavilion_dusk.svg',
+    download_url: '/demo/05_pavilion_dusk.svg',
+    width: 1600,
+    height: 1067,
+    alt: 'Pabellón al atardecer con luces cálidas',
+    sectionName: 'Ejemplo',
+    sectionIndex: 0,
+    globalIndex: 4,
+  },
+  {
+    id: 'EX-06',
+    filename: 'IMG_006_basalt_rings.svg',
+    thumb_url: '/demo/06_basalt_rings.svg',
+    download_url: '/demo/06_basalt_rings.svg',
+    width: 1067,
+    height: 1600,
+    alt: 'Detalle minimalista sobre basalto oscuro',
+    sectionName: 'Ejemplo',
+    sectionIndex: 0,
+    globalIndex: 5,
+  },
+];
 
 export function LandingHome({
   loadError,
   onOpenByQuery,
-  onExploreDemo,
   onOpenSourceModal,
 }: LandingHomeProps) {
   const [finderInput, setFinderInput] = useState('');
   const [finderError, setFinderError] = useState<string | null>(null);
+  const [exampleFavs, setExampleFavs] = useState<Set<string>>(() => new Set(['EX-02']));
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
-  const previewPhotos = flattenPhotos(DEMO_MANIFEST).slice(0, 3);
+  const toggleExampleFav = (id: string) => {
+    setExampleFavs((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const triggerDownload = (photo: FlattenedPhoto) => {
+    const a = document.createElement('a');
+    a.href = photo.download_url;
+    a.download = photo.filename;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
 
   const handleFindSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -145,58 +238,86 @@ export function LandingHome({
                 Ir a Studio
                 <ArrowRight size={14} aria-hidden="true" />
               </a>
-              <button
-                type="button"
-                onClick={onExploreDemo}
-                className="hud-label flex h-[40px] cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-4 text-[var(--ink-strong)] hover:bg-[var(--wash-hover)]"
-              >
-                <Eye size={14} aria-hidden="true" />
-                Ver ejemplo
-              </button>
             </div>
           </div>
         </section>
 
-        {/* Visual Editorial Demo Preview */}
-        <section className="pt-10">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="hud-label text-[var(--faint)]">
-              Vista previa del visor · Lightbox, favoritas y descarga original
-            </span>
-            <button
-              type="button"
-              onClick={onExploreDemo}
-              className="hud-label cursor-pointer border-0 bg-transparent p-0 text-[var(--accent-ink)] hover:underline"
-            >
-              Abrir galería de ejemplo →
-            </button>
+        {/* How it works */}
+        <section className="border-b border-[var(--line)] py-12 sm:py-14">
+          <div className="mb-7">
+            <span className="hud-label text-[var(--accent-ink)]">Flujo</span>
+            <h2 className="font-display mt-1.5 text-2xl text-[var(--ink-strong)] sm:text-3xl">
+              ¿Cómo funciona?
+            </h2>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-            {previewPhotos.map((photo) => (
-              <button
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="border border-[var(--line)] bg-[var(--panel)] p-5">
+              <div className="flex items-center justify-between">
+                <span className="hud-label text-[var(--accent-ink)]">01</span>
+                <FolderOpen size={16} className="text-[var(--muted)]" aria-hidden="true" />
+              </div>
+              <h3 className="font-display mt-3 text-lg text-[var(--ink-strong)]">Conecta tu Drive</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">
+                Inicia sesión con Google en <strong>/studio</strong> y elige tu carpeta. Si es privada, puedes hacerla pública con un clic.
+              </p>
+            </div>
+
+            <div className="border border-[var(--line)] bg-[var(--panel)] p-5">
+              <div className="flex items-center justify-between">
+                <span className="hud-label text-[var(--accent-ink)]">02</span>
+                <Sparkles size={16} className="text-[var(--muted)]" aria-hidden="true" />
+              </div>
+              <h3 className="font-display mt-3 text-lg text-[var(--ink-strong)]">Personaliza y protege</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">
+                Elige la portada, ponle título y asigna una contraseña de edición solo para ti. Tus fotos siguen siempre en tu Drive.
+              </p>
+            </div>
+
+            <div className="border border-[var(--line)] bg-[var(--panel)] p-5">
+              <div className="flex items-center justify-between">
+                <span className="hud-label text-[var(--accent-ink)]">03</span>
+                <Link2 size={16} className="text-[var(--muted)]" aria-hidden="true" />
+              </div>
+              <h3 className="font-display mt-3 text-lg text-[var(--ink-strong)]">Comparte el enlace</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">
+                Envía <code>/g/tu-alias</code> por WhatsApp. Tu cliente ve las fotos al instante, marca favoritas y descarga originales sin login.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Visual Example — exact clean gallery style */}
+        <section className="pt-12 sm:pt-14">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span className="hud-label text-[var(--accent-ink)]">Ejemplo</span>
+              <h2 className="font-display mt-1.5 text-2xl text-[var(--ink-strong)] sm:text-3xl">
+                Así se ve tu galería
+              </h2>
+              <p className="mt-1.5 text-sm text-[var(--muted)]">
+                Solo fotografía limpia. Pasa el ratón para ver nombre y descarga; pulsa el corazón para marcar favoritas ({exampleFavs.size}).
+              </p>
+            </div>
+          </div>
+
+          <div className="columns-2 gap-1 sm:gap-1.5 lg:columns-4">
+            {EXAMPLE_PHOTOS.map((photo, idx) => (
+              <GalleryTile
                 key={photo.id}
-                type="button"
-                onClick={onExploreDemo}
-                aria-label={`Explorar galería de ejemplo (${photo.filename})`}
-                className="corner-ticks group cursor-pointer overflow-hidden border border-[var(--line)] bg-[var(--panel)] p-0 text-left transition-colors hover:border-[var(--line-strong)]"
-              >
-                <div className="aspect-[4/3] overflow-hidden bg-[var(--sunken)]">
-                  <DriveImage
-                    src={photo.thumb_url}
-                    photoId={photo.id}
-                    alt={photo.alt ?? photo.filename}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
-                </div>
-              </button>
+                photo={photo}
+                isFavorite={exampleFavs.has(photo.id)}
+                variant="masonry"
+                onOpen={() => setLightboxIdx(idx)}
+                onToggleFavorite={() => toggleExampleFav(photo.id)}
+                onDownload={() => triggerDownload(photo)}
+              />
             ))}
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-[var(--line)] bg-[var(--panel)]">
+      <footer className="mt-10 border-t border-[var(--line)] bg-[var(--panel)]">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
           <span className="hud-label text-[var(--ink-strong)]">GALLERYCRAFT v0.1</span>
           <span className="hud-label text-[var(--faint)]">
@@ -204,6 +325,16 @@ export function LandingHome({
           </span>
         </div>
       </footer>
+
+      <Lightbox
+        photos={EXAMPLE_PHOTOS}
+        activeIndex={lightboxIdx}
+        favorites={exampleFavs}
+        onClose={() => setLightboxIdx(null)}
+        onChangeIndex={setLightboxIdx}
+        onToggleFavorite={toggleExampleFav}
+        onDownload={triggerDownload}
+      />
     </div>
   );
 }

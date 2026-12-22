@@ -26,6 +26,17 @@ pub enum StorageProvider {
   Demo,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HeroLayout {
+  Center,
+  Left,
+  Split,
+  Frame,
+  Editorial,
+  Classic,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GalleryManifest {
   pub version: String,
@@ -33,6 +44,8 @@ pub struct GalleryManifest {
   pub date: String,
   pub provider: StorageProvider,
   pub cover_id: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub hero_layout: Option<HeroLayout>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub photographer: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -161,6 +174,7 @@ mod tests {
       date: "2026-10-18".to_string(),
       provider: StorageProvider::Gdrive,
       cover_id: "p1".to_string(),
+      hero_layout: None,
       photographer: None,
       description: None,
       sections: vec![GallerySection {

@@ -212,6 +212,7 @@ export function Lightbox({
               photoId={photo.id}
               alt={photo.alt ?? photo.filename}
               loading="eager"
+              preferredSize={2000}
               draggable={false}
               onDoubleClick={() => {
                 if (zoom > 1) {

@@ -14,6 +14,7 @@ interface DriveImageProps {
   className?: string;
   style?: React.CSSProperties;
   preserveNaturalAspect?: boolean;
+  preferredSize?: number;
   onDoubleClick?: () => void;
 }
 
@@ -35,9 +36,10 @@ export function DriveImage({
   className,
   style,
   preserveNaturalAspect = false,
+  preferredSize = 1200,
   onDoubleClick,
 }: DriveImageProps) {
-  const candidates = useMemo(() => buildThumbFallbackChain(src, photoId), [src, photoId]);
+  const candidates = useMemo(() => buildThumbFallbackChain(src, photoId, preferredSize), [src, photoId, preferredSize]);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [naturalRatio, setNaturalRatio] = useState<string | null>(null);

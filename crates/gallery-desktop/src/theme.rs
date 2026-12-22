@@ -10,13 +10,15 @@ const fn hex(rgb: u32) -> Color32 {
 
 const fn alpha(rgb: u32, a: u8) -> Color32 {
   let [_, r, g, b] = rgb.to_be_bytes();
-  Color32::from_rgba_unmultiplied_const(r, g, b, a)
+  let pr = ((r as u16 * a as u16) / 255) as u8;
+  let pg = ((g as u16 * a as u16) / 255) as u8;
+  let pb = ((b as u16 * a as u16) / 255) as u8;
+  Color32::from_rgba_premultiplied(pr, pg, pb, a)
 }
 
 pub const BG: Color32 = hex(0x121316);
 pub const PANEL: Color32 = hex(0x101014);
 pub const CONTROLS: Color32 = hex(0x1e1f22);
-pub const CHROME: Color32 = hex(0x0a0a0c);
 pub const SUNKEN: Color32 = hex(0x060607);
 
 pub const INK: Color32 = hex(0xf2f1ee);
@@ -33,12 +35,11 @@ pub const ACCENT: Color32 = hex(0x2d81ff);
 pub const ACCENT_INK: Color32 = hex(0x74aaff);
 pub const INVERT_BG: Color32 = Color32::WHITE;
 pub const INVERT_FG: Color32 = hex(0x0b0b0c);
-pub const BADGE_DEMO: Color32 = hex(0xffc14d);
 
 pub const RADIUS_CONTROL: CornerRadius = CornerRadius::same(3);
 
 pub fn hairline() -> Stroke {
-  Stroke::new(1.0, LINE)
+  Stroke::new(1.0_f32, LINE)
 }
 
 pub fn apply(ctx: &egui::Context) {
@@ -53,7 +54,7 @@ pub fn apply(ctx: &egui::Context) {
   v.override_text_color = Some(INK);
   v.hyperlink_color = ACCENT_INK;
   v.selection.bg_fill = ACCENT;
-  v.selection.stroke = Stroke::new(1.0, INK_STRONG);
+  v.selection.stroke = Stroke::new(1.0_f32, INK_STRONG);
   for (w, fill, stroke, fg) in [
     (&mut v.widgets.noninteractive, CONTROLS, LINE, MUTED),
     (&mut v.widgets.inactive, CONTROLS, LINE, INK),
@@ -62,9 +63,9 @@ pub fn apply(ctx: &egui::Context) {
   ] {
     w.bg_fill = fill;
     w.weak_bg_fill = fill;
-    w.bg_stroke = Stroke::new(1.0, stroke);
+    w.bg_stroke = Stroke::new(1.0_f32, stroke);
     w.corner_radius = RADIUS_CONTROL;
-    w.fg_stroke = Stroke::new(1.0, fg);
+    w.fg_stroke = Stroke::new(1.0_f32, fg);
     w.expansion = 0.0;
   }
   ctx.set_visuals_of(egui::Theme::Dark, v);

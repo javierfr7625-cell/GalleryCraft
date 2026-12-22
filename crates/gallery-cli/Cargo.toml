@@ -8,7 +8,6 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-gallery-providers.workspace = true
 gallery-schema.workspace = true
 log.workspace = true
 serde_json.workspace = true

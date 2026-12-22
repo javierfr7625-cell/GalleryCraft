@@ -18,6 +18,8 @@ import {
 } from '../src/lib/share';
 import { decodeShortLink, encodeShortLink } from '../src/lib/shortlink';
 import { generateShortSlug, hashEditPassword, isValidSlug, verifyEditPassword } from '../functions/_shared';
+import { removeRecentGallery, upsertRecentGallery } from '../src/lib/recent';
+import { formatGalleryDateEs, resolveHeroLayout } from '../src/lib/hero';
 
 describe('validateManifest', () => {
   it('accepts the built-in DEMO manifest v1.0', () => {
@@ -81,14 +83,16 @@ describe('Google Drive provider helpers', () => {
     expect(extractDriveId('not-an-id')).toBeNull();
   });
 
-  it('separates thumbnail URLs from explicit original download URLs', () => {
-    expect(buildDriveThumbUrl(sampleId, 1000)).toContain('lh3.googleusercontent.com/d/');
+  it('separates thumbnail URLs from explicit original download URLs and upgrades tiny s220 thumbs', () => {
+    expect(buildDriveThumbUrl(sampleId, 1200)).toContain('lh3.googleusercontent.com/d/');
     expect(buildDriveDownloadUrl(sampleId)).toContain('uc?export=download&id=');
 
-    const chain = buildThumbFallbackChain(buildDriveThumbUrl(sampleId, 1000), sampleId);
-    expect(chain.length).toBeGreaterThanOrEqual(3);
+    const tinyDriveApiUrl = `https://lh3.googleusercontent.com/drive-storage/abc=s220`;
+    const chain = buildThumbFallbackChain(tinyDriveApiUrl, sampleId, 1800);
+    expect(chain[0]).toBe(`https://lh3.googleusercontent.com/d/${sampleId}=w1800`);
+    expect(chain.some((u) => u.includes('=s220'))).toBe(false);
     expect(chain.some((u) => u.includes('drive.google.com/thumbnail?id='))).toBe(true);
-    expect(chain.some((u) => u.includes('=w640') || u.includes('sz=w640'))).toBe(true);
+    expect(chain.some((u) => u.includes('sz=w640'))).toBe(true);
   });
 
   it('resolves direct HTTPS URLs vs Drive IDs', () => {
@@ -179,5 +183,31 @@ describe('share formatters & compact shortlink codec', () => {
     expect(await verifyEditPassword('mi-clave-segura', hash)).toBe(true);
     expect(await verifyEditPassword('clave-incorrecta', hash)).toBe(false);
     expect(await verifyEditPassword('mi-clave-segura', null)).toBe(false);
+  });
+
+  it('upserts, deduplicates, and removes recent studio galleries', () => {
+    const a = { slug: 'boda-a', title: 'Boda A', date: '2026-10-18', url: 'https://gallerycraft.pages.dev/g/boda-a', photoCount: 12, updatedAt: '2026-12-22T12:00:00Z' };
+    const b = { slug: 'motos-b', title: 'Motos B', date: '2026-11-01', url: 'https://gallerycraft.pages.dev/g/motos-b', photoCount: 40, updatedAt: '2026-12-22T13:00:00Z' };
+    const list1 = upsertRecentGallery([], a);
+    const list2 = upsertRecentGallery(list1, b);
+    expect(list2[0]?.slug).toBe('motos-b');
+    const list3 = upsertRecentGallery(list2, { ...a, title: 'Boda A Editada' });
+    expect(list3).toHaveLength(2);
+    expect(list3[0]?.title).toBe('Boda A Editada');
+    expect(removeRecentGallery(list3, 'motos-b')).toHaveLength(1);
+  });
+
+  it('validates optional hero_layout presets, defaults to center, and formats Spanish dates', () => {
+    expect(resolveHeroLayout(undefined)).toBe('center');
+    expect(resolveHeroLayout('unknown')).toBe('center');
+    expect(resolveHeroLayout('frame')).toBe('frame');
+    expect(formatGalleryDateEs('2026-12-12')).toBe('12 de diciembre de 2026');
+
+    const withLayout = validateManifest({ ...DEMO_MANIFEST, hero_layout: 'editorial' });
+    expect(withLayout.ok).toBe(true);
+    if (withLayout.ok) expect(withLayout.data.hero_layout).toBe('editorial');
+
+    const withBadLayout = validateManifest({ ...DEMO_MANIFEST, hero_layout: 'bogus' });
+    expect(withBadLayout.ok).toBe(false);
   });
 });

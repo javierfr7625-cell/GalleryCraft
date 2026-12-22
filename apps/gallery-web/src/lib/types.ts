@@ -1,5 +1,7 @@
 export type StorageProvider = 'gdrive' | 'r2' | 's3' | 'static' | 'demo';
 
+export type HeroLayout = 'center' | 'left' | 'split' | 'frame' | 'editorial' | 'classic';
+
 export interface GalleryPhoto {
   id: string;
   filename: string;
@@ -21,6 +23,7 @@ export interface GalleryManifest {
   date: string;
   provider: StorageProvider;
   cover_id: string;
+  hero_layout?: HeroLayout;
   photographer?: string;
   description?: string;
   sections: GallerySection[];

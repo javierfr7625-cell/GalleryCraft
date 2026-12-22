@@ -7,6 +7,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ### Added
 
+- **Configurable Cover/Hero Layouts & Tighter Gallery Grid**:
+  - Added optional `hero_layout` (`center` default, `left`, `split`, `frame`, `editorial`, `classic`) to `schemas/gallery.schema.json`, `apps/gallery-web/src/lib/types.ts`, `schema.ts`, `crates/gallery-schema/src/lib.rs`, and `crates/gallery-providers/src/gdrive_api.rs` (100% backward-compatible with existing D1 galleries — zero DB migration required).
+  - Created `apps/gallery-web/src/lib/hero.ts` (`HERO_LAYOUT_OPTIONS`, `resolveHeroLayout`, `formatGalleryDateEs`), `GalleryHero.tsx`, and `HeroLayoutPicker.tsx`.
+  - Default `center` hero now renders a full-bleed cover photograph with centered uppercase title, Spanish date (`12 DE DICIEMBRE DE 2026`), outlined **VER GALERÍA** button that smoothly scrolls to `#gallery-grid`, and photographer credit near the bottom edge.
+  - Added **Diseño de portada** visual selector in `StudioApp.tsx` Step 2 using the photographer's actual selected cover photo for mini previews.
+  - Updated `GalleryApp.tsx` sub-header bar beneath the hero with title + studio on the left and clean icon controls on the right, and tightened gallery grid/masonry gaps (`gap-1` / `sm:gap-1.5`) in both `GalleryApp.tsx` and `LandingHome.tsx`.
+  - Shrunk mobile favorite heart button in `GalleryTile.tsx` (`h-6 w-6` / `12px` icon on mobile, `h-8 w-8` on desktop).
+  - Made gallery hero presets full-viewport (`h-[calc(100dvh-var(--topbar-h))]`), expanded desktop masonry/grid to 4 columns (`lg:columns-4` / `lg:grid-cols-4`), and removed outer side margins/max-width cap on `#gallery-grid` and the sticky sub-header bar in `GalleryApp.tsx`.
+  - Removed all border/ring outlines from photo tiles in `GalleryTile.tsx` (favorite state remains indicated by the filled heart button and header counter).
+  - Refactored `StudioApp.tsx` (`/studio`) into a 2-pane studio layout with a sticky left sidebar (`lg+`) and sticky mobile tab strip switching cleanly between **Fotos y fuente**, **Títulos y portada**, and **Publicar**, with a pinned quick **Ir a publicar** button so photographers never have to scroll past all photos.
+  - Removed per-photo delete and **Vaciar** buttons in `StudioApp.tsx`; added **Actualizar fotos** button (`handleRefreshPhotos`) that re-syncs directly with Google Drive (preserving the selected cover if still present) so Google Drive stays the single source of truth.
+  - Added accessible native `<dialog>` popup (`UnlockDialog.tsx`) triggered immediately when selecting or pasting an already-published Google Drive folder in `/studio`, prompting for the edit password (and preserving `driveFolderId` on unlock so **Actualizar fotos** works immediately).
+  - Added symmetric outer margin (`px-1 sm:px-1.5`) to `#gallery-grid` in `GalleryApp.tsx` matching the photo gap, and replaced `space-y-*` with `mb-*` on masonry tiles in `GalleryTile.tsx` so all column tops align evenly.
+  - Added Vitest coverage for `hero_layout` validation, default fallback, and Spanish date formatting in `tests/core.test.ts`.
+
 - **Phase 0 — ArtCraft Audit & Governance**:
   - Created `ARCHITECTURE_ALIGNMENT.md` summarizing findings from `storytold/artcraft`, `storytold/lightcraft`, `storytold/artcraft-services`, `storytold/craft-conventions`, `storytold/craft-contrib`, `storytold/craft-skills`, `storytold/craft-extensions`, and `storytold/craft-launcher`, including exact ArtCraft visual tokens (`#121316`, `#101014`, `#1e1f22`, `#0a0a0c`, `#060607`, `#f2f1ee`, `#2d81ff`, `#74aaff`, `white/15` hairlines, `Archivo` + `Inter` + `Geist Mono`).
   - Created `AGENTS.md` and `CLAUDE.md` (`@AGENTS.md`) mirroring the `storytold` canonical agent governance structure, adapted to GalleryCraft's Zero-DB architecture, Google Drive rate-limit discipline, accessibility standards, and dual-stack (Astro + React web / Rust crates) layout.
@@ -89,6 +104,72 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
   - Added `GET /api/galleries/by-folder?id=<FOLDER_ID>` (`functions/api/galleries/by-folder.ts`) and duplicate protection (`409` with `existingSlug`) in `POST /api/galleries`.
   - Updated `StudioApp.tsx` so pasting an already-published Drive folder URL automatically opens the **password unlock** panel prefilled with that gallery's slug, and added a prominent amber callout reminding photographers to set Drive folder access to *"Cualquier persona con el enlace" (Lector)*.
 
+- **Phase 3 — First Native Rust Desktop Build & Launch (`gallery-desktop.exe`)**:
+  - Installed `stable-x86_64-pc-windows-msvc` (`rustc 1.100.1`, minimal profile) and verified zero-warning compilation with Visual Studio Build Tools 2022.
+  - Enabled `chrono` `"clock"` feature in root `Cargo.toml`, fixed `const fn alpha()` in `crates/gallery-desktop/src/theme.rs` for `egui 0.31`, added explicit `f32` suffixes to `Stroke::new` calls, and removed unused `repository` / manifest dependency warnings (`gallery-schema`, `gallery-cli`).
+  - Compiled and launched `target/debug/gallery-desktop.exe` (`4.54s` incremental build).
+
+- **Phase 2 — Studio Recent Galleries (`localStorage`, No Passwords Stored)**:
+  - Added `apps/gallery-web/src/lib/recent.ts` (`loadRecentGalleries`, `upsertRecentGallery`, `removeRecentGallery`, `saveRecentGalleries`, capped at 12 entries).
+  - Updated `StudioApp.tsx` to display **Galerías recientes** stored locally in the browser (`localhost` and production) with quick **Ver**, **Editar** (opens unlock panel pre-filled with the slug — passwords are never stored in `localStorage`), and **×** (remove from list without deleting from D1).
+  - Added unit tests in `apps/gallery-web/tests/core.test.ts`.
+
+- **Phase 3 & 4 — Full Live Rust Desktop Client & Offline PWA Thumbnail Cache**:
+  - Added `crates/gallery-providers/src/gdrive_client.rs` (`reqwest` with pure-Rust `rustls-tls` + `getrandom`): CSPRNG RFC 7636 PKCE generator, loopback HTTP OAuth callback listener (`127.0.0.1:48123/oauth/callback`) with CSRF `state` verification and ArtCraft dark HTML confirmation page, `exchange_code_for_token`, `fetch_drive_folders`, `fetch_drive_folder_images`, and `publish_gallery_to_d1`.
+  - Synced `gallery-providers/src/gdrive.rs` and `gdrive_api.rs` with the web app: `lh3.googleusercontent.com/d/<ID>=w1000` thumbnails and EXIF `rotation` dimension swap for portrait photos.
+  - Added `crates/gallery-desktop/src/recents.rs` (`%APPDATA%\GalleryCraft\recent.json`, never stores passwords or tokens) and upgraded `crates/gallery-desktop/src/main.rs` with live **Conectar con Google Drive** OAuth flow (background thread + non-blocking UI), live folder/photo browsing, **Publicar en GalleryCraft** (POST to Cloudflare D1 with edit password & duplicate `drive_folder_id`), **Guardar `gallery.json` local**, browser launch, and recent galleries list.
+  - Added Phase 4 PWA files in `apps/gallery-web`: `public/manifest.webmanifest` (installable standalone ArtCraft dark manifest) and `public/sw.js` (bounded 200-item offline thumbnail cache for `lh3.googleusercontent.com`, `drive.google.com/thumbnail`, and `/demo/*`; never caches API mutations or full-res downloads), registered from `src/layouts/BaseLayout.astro`.
+
+- **Removed Demo Data & Demo UI (Kept Asset Files)**:
+  - Removed `demo_folders()` / `demo_folder_images()` from `crates/gallery-providers/src/gdrive_api.rs` and removed demo mode/badges from `crates/gallery-desktop/src/main.rs` (starts cleanly disconnected until Google Drive is connected).
+  - Removed **"Ver ejemplo"** preview block from `LandingHome.tsx`, **"Cargar Demo"** button from `SourceModal.tsx`, and `DEMO_MANIFEST` fallback from `GalleryApp.tsx`.
+  - Kept the image files in `apps/gallery-web/public/demo/` untouched on disk as requested.
+
+- **Phase 3 — Full Web Parity & One-Time Saved Config in `gallery-desktop`**:
+  - Added `client_secret` support to `DriveAuthConfig` and `exchange_code_for_token` (required by Google Cloud's "Desktop app" OAuth token endpoint even when PKCE is enabled).
+  - Added `fetch_public_folder_images_with_key`, `find_gallery_by_folder`, `unlock_gallery_in_d1`, `update_gallery_in_d1`, and `delete_gallery_in_d1` to `crates/gallery-providers/src/gdrive_client.rs`.
+  - Added `crates/gallery-desktop/src/config.rs` storing OAuth Client ID, Client Secret, optional API Key, and web URL locally in `%APPDATA%\GalleryCraft\config.json` (never committed to git).
+  - Upgraded `crates/gallery-desktop/src/main.rs` with full `/studio` parity: paste Drive folder URL, public-sharing reminder, automatic duplicate folder check, **¿Ya tienes una galería?** password unlock, **Guardar cambios** (`PUT`), **Eliminar galería** (`DELETE` with confirmation), and recent galleries with **Ver** / **Editar**.
+
+- **Phase 3 — 1-Click Built-in OAuth Support (`option_env!`)**:
+  - Updated `crates/gallery-desktop/src/config.rs` and `main.rs` to embed official `GALLERYCRAFT_GDRIVE_CLIENT_ID` / `GALLERYCRAFT_GDRIVE_CLIENT_SECRET` at compile time without ever committing them to git, automatically hiding the developer settings panel for end-user photographers so **Conectar con Google Drive** is truly 1-click.
+
+- **Phase 3 — Guided 4-Step Photographer Onboarding Wizard (`gallery-desktop`)**:
+  - Redesigned `crates/gallery-desktop/src/main.rs` into a calm, centered ArtCraft-styled 4-step guided flow (`01 Conectar` → `02 Carpeta` → `03 Título y clave` → `04 Entregar`) so photographers only see one clear task at a time before entering the next step.
+  - Keeps **¿Ya tienes una galería?** password unlock, duplicate Drive folder detection, public-access reminder, local `gallery.json` save, and recent galleries accessible cleanly.
+
+- **Fixed `open_in_browser` OAuth URL Truncation on Windows**:
+  - Replaced `cmd /C start` with `rundll32 url.dll,FileProtocolHandler` in `crates/gallery-desktop/src/main.rs` so `&` query parameters in Google OAuth URLs are never split by `cmd.exe`.
+  - Removed unused `CHROME` constant from `crates/gallery-desktop/src/theme.rs` (0 warnings).
+
+- **Fixed Blurry `=s220` Drive Thumbnails & Upgraded Cover/Lightbox Resolution**:
+  - Updated `build_manifest_from_folder()` in `crates/gallery-providers/src/gdrive_api.rs` to always emit `lh3.googleusercontent.com/d/<ID>=w1200` instead of Google Drive API's tiny `=s220` `thumbnailLink`.
+  - Updated `buildThumbFallbackChain()` in `providers.ts` and `DriveImage.tsx` (`preferredSize` prop) to automatically upgrade any legacy `=s220` URL stored in D1 to crisp high-res sizes (`1200px` grids, `1800px` hero cover, `2000px` fullscreen Lightbox), while keeping smaller fallback sizes (`1000px` → `640px`) if Google throttles.
+
+- **Phase 2 — Source Picker & 1-Click Google Drive Web OAuth (`GIS`) in `/studio`**:
+  - Added `apps/gallery-web/src/components/SourcePicker.tsx` (**Elige tu fuente**): **Google Drive** live with official Drive SVG icon, plus honest *Próximamente* tiles for **Cloudflare R2 / S3**, **OneDrive**, and **Dropbox**.
+  - Added `apps/gallery-web/src/lib/gdrive-oauth.ts` using Google Identity Services (`accounts.google.com/gsi/client`, `drive.readonly`, **zero `client_secret` / zero API Key** for photographers) with folder listing and EXIF-aware high-res image loading.
+  - Wired `SourcePicker` + **Conectar con Google Drive** + folder browser + collapsed manual URL fallback into Step 1 of `StudioApp.tsx`.
+  - Stored `PUBLIC_GDRIVE_WEB_CLIENT_ID` in gitignored `apps/gallery-web/.env` and added `.env.example`.
+
+- **Phase 2 — Drive Folder Search, Pagination, Public/Private Badges & 1-Click Publish**:
+  - Updated `listDriveFoldersWithToken()` in `apps/gallery-web/src/lib/gdrive-oauth.ts` to paginate via `nextPageToken` (up to 200 folders) and detect `isPublic` (`permissions` contains `type: "anyone"`).
+  - Added `makeDriveFolderPublic()` (`POST .../permissions` with `{ type: "anyone", role: "reader" }`) behind an **explicit confirmation button** (**Hacer pública ahora**) instead of silently exposing private folders on click. Updated OAuth scope to `drive` so permission changes work.
+  - Added live **Buscar carpeta...** input and **`PÚBLICA` / `PRIVADA`** badges to the connected Drive folder list in `StudioApp.tsx`.
+
+- **Removed `gallery.json` Download / Paste / Preview UI**:
+  - Removed **Descargar `gallery.json`** and the raw JSON `<details>` preview from `StudioApp.tsx`.
+  - Removed the **Pegar `gallery.json`** tab from `SourceModal.tsx` (now only opens galleries by link/alias).
+  - Removed **Guardar `gallery.json`** button and dead helper from `crates/gallery-desktop/src/main.rs`.
+
+- **Phase 2 — Persist Google Drive Web Session (`localStorage`, 1-hour expiry)**:
+  - Saved GIS `access_token` + `expiresAt` in `localStorage` (`loadSavedDriveSession`, `saveDriveSession`, `clearDriveSession` in `gdrive-oauth.ts`) so refreshing `/studio` keeps the photographer connected and auto-loads their Drive folders without re-opening the Google popup. Added **Desconectar** button and automatic cleanup on `401`/expiry.
+
+- **Phase 2 — Pure-Photo Gallery Tiles & Landing "How It Works" + Example**:
+  - Created reusable `apps/gallery-web/src/components/GalleryTile.tsx`: removes persistent filename/dimension footers underneath photos so only the photograph is visible. Top-right Heart toggles favorites (always visible when active or on touch; subtle on desktop hover), and desktop hover/focus reveals a clean bottom scrim with **filename + Download** only.
+  - Updated `GalleryApp.tsx` to use `GalleryTile` in both **masonry** and **square grid** views (2 columns on mobile, natural vertical/horizontal orientation preserved).
+  - Added **¿Cómo funciona?** (3 crisp steps) and an interactive **Ejemplo** gallery preview (using the 6 plates from `public/demo/` with live favorites + Lightbox) directly below the Hero in `LandingHome.tsx`.
+
 ### Verification Status
 
 - `python -m json.tool schemas/gallery.schema.json` — **Passed**.
@@ -100,5 +181,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 - Deployed password-protected edit flow to **https://gallerycraft.pages.dev** — **Passed**.
 - `npm run build` (Astro static build) — **Passed** (`/` and `/studio/` built in 2.80s).
 - Cross-language `?g=` token parity check (TypeScript vs Python mirror of Rust `shortlink.rs`) — **Passed** (`87` chars → `38` chars, `56%` reduction, exact token `EoYY99RPJ0MuRz6N960tpwBCV5ejB0QCl-eg_g`).
-- `cargo run -p gallery-desktop` / `cargo test --workspace` — **Not run** (`rustup`/`cargo`/`rustc` and a Windows C/C++ linker such as MSVC Build Tools or MinGW-w64 are not installed on this workstation).
+- `cargo test --workspace` — **Passed** (`14/14` unit tests: `gallery-schema` 3/3, `gallery-providers` 11/11).
+- `cargo build -p gallery-desktop` — **Passed** (`0` warnings, `0` errors, `4.91s`; launched `target/debug/gallery-desktop.exe`).
+- `npx tsc --noEmit` — **Passed** (`0` errors across `src/`, `tests/`, and `functions/`).
+- `npm test` (Vitest) — **Passed** (`15/15` tests in `tests/core.test.ts`).
+- Web build & Cloudflare deploy — **Skipped intentionally** (per user instruction not to run builds/deploys automatically).
 - Automated Chrome visual inspection (`http://127.0.0.1:4321/`) — **Not run** (Chrome `DevToolsActivePort` not enabled).
