@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest';
+import { DEMO_MANIFEST } from '../src/lib/demo';
+import {
+  buildDriveDownloadUrl,
+  buildDriveThumbUrl,
+  buildThumbFallbackChain,
+  extractDriveId,
+  extractGallerySlug,
+  isDriveFolderUrl,
+  parseDriveFolderFiles,
+  resolveManifestUrl,
+} from '../src/lib/providers';
+import { flattenPhotos, validateManifest } from '../src/lib/schema';
+import {
+  buildGalleryShareUrl,
+  buildWhatsAppFavoritesMessage,
+  buildWhatsAppLink,
+} from '../src/lib/share';
+import { decodeShortLink, encodeShortLink } from '../src/lib/shortlink';
+import { generateShortSlug, hashEditPassword, isValidSlug, verifyEditPassword } from '../functions/_shared';
+
+describe('validateManifest', () => {
+  it('accepts the built-in DEMO manifest v1.0', () => {
+    const result = validateManifest(DEMO_MANIFEST);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.sections.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('rejects invalid version and missing required fields', () => {
+    const result = validateManifest({
+      version: '2.0',
+      title: '',
+      date: '18-10-2026',
+      provider: 'dropbox',
+      cover_id: '',
+      sections: [],
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('rejects javascript: URLs in photo fields', () => {
+    const result = validateManifest({
+      version: '1.0',
+      title: 'Test',
+      date: '2026-12-22',
+      provider: 'static',
+      cover_id: '1',
+      sections: [
+        {
+          name: 'Main',
+          photos: [
+            {
+              id: '1',
+              filename: 'a.jpg',
+              thumb_url: 'javascript:alert(1)',
+              download_url: 'https://example.com/a.jpg',
+              width: 1000,
+              height: 1000,
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe('Google Drive provider helpers', () => {
+  const sampleId = '1AbCdEfGhIjKlMnOpQrStUvWxYz123456';
+
+  it('extracts IDs from raw strings, file URLs, folder URLs, and ?id= links', () => {
+    expect(extractDriveId(sampleId)).toBe(sampleId);
+    expect(extractDriveId(`https://drive.google.com/file/d/${sampleId}/view?usp=sharing`)).toBe(sampleId);
+    expect(extractDriveId(`https://drive.google.com/drive/folders/${sampleId}?usp=drive_link`)).toBe(sampleId);
+    expect(extractDriveId(`https://drive.google.com/uc?export=download&id=${sampleId}`)).toBe(sampleId);
+    expect(extractDriveId('not-an-id')).toBeNull();
+  });
+
+  it('separates thumbnail URLs from explicit original download URLs', () => {
+    expect(buildDriveThumbUrl(sampleId, 1000)).toContain('lh3.googleusercontent.com/d/');
+    expect(buildDriveDownloadUrl(sampleId)).toContain('uc?export=download&id=');
+
+    const chain = buildThumbFallbackChain(buildDriveThumbUrl(sampleId, 1000), sampleId);
+    expect(chain.length).toBeGreaterThanOrEqual(3);
+    expect(chain.some((u) => u.includes('drive.google.com/thumbnail?id='))).toBe(true);
+    expect(chain.some((u) => u.includes('=w640') || u.includes('sz=w640'))).toBe(true);
+  });
+
+  it('resolves direct HTTPS URLs vs Drive IDs', () => {
+    expect(resolveManifestUrl('https://cdn.example.com/gallery.json').kind).toBe('url');
+    expect(resolveManifestUrl(sampleId).kind).toBe('gdrive');
+  });
+
+  it('detects Google Drive folder URLs and parses Drive API image lists', () => {
+    expect(isDriveFolderUrl(`https://drive.google.com/drive/folders/${sampleId}?usp=drive_link`)).toBe(true);
+    expect(isDriveFolderUrl(`https://drive.google.com/file/d/${sampleId}/view`)).toBe(false);
+
+    const parsed = parseDriveFolderFiles({
+      files: [
+        { id: sampleId, name: 'IMG_01.jpg', mimeType: 'image/jpeg', imageMediaMetadata: { width: 4000, height: 6000 } },
+        { id: `${sampleId}_rot`, name: 'IMG_02.jpg', mimeType: 'image/jpeg', imageMediaMetadata: { width: 7008, height: 4672, rotation: 1 } },
+        { id: 'ignore-doc', name: 'notes.txt', mimeType: 'text/plain' },
+      ],
+    });
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0]?.width).toBe(4000);
+    expect(parsed[1]?.width).toBe(4672);
+    expect(parsed[1]?.height).toBe(7008);
+    expect(parsed[0]?.thumb_url).toContain('lh3.googleusercontent.com/d/');
+    expect(parsed[0]?.download_url).toContain('uc?export=download');
+  });
+});
+
+describe('share formatters & compact shortlink codec', () => {
+  it('builds compact ?g= share links that hide raw Drive IDs and shrink full URLs', () => {
+    const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+    const fullFolderUrl = `https://drive.google.com/drive/folders/${id}?usp=drive_link`;
+    const token = encodeShortLink(fullFolderUrl);
+
+    expect(token.length).toBeLessThan(fullFolderUrl.length);
+    expect(token).not.toContain(id);
+
+    const decoded = decodeShortLink(token);
+    expect(decoded).toEqual({ kind: 'gdrive_folder', value: id });
+
+    const shareUrl = buildGalleryShareUrl('https://gallery.example.com/studio', fullFolderUrl);
+    expect(shareUrl).toBe(`https://gallery.example.com/?g=${token}`);
+  });
+
+  it('round-trips HTTPS manifest URLs and rejects tampered tokens', () => {
+    const manifestUrl = 'https://cdn.example.com/weddings/2026/gallery.json';
+    const token = encodeShortLink(manifestUrl);
+    expect(decodeShortLink(token)).toEqual({ kind: 'https_url', value: manifestUrl });
+
+    const tampered = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
+    expect(decodeShortLink(tampered)).toBeNull();
+  });
+
+  it('resolves decoded Drive folder tokens honestly', () => {
+    const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+    const token = encodeShortLink(`https://drive.google.com/drive/folders/${id}`);
+    expect(resolveManifestUrl(token).kind).toBe('gdrive_folder');
+  });
+
+  it('builds WhatsApp favorites summaries', () => {
+    const firstTwo = flattenPhotos(DEMO_MANIFEST).slice(0, 2);
+    const msg = buildWhatsAppFavoritesMessage(DEMO_MANIFEST, firstTwo);
+    expect(msg).toContain(firstTwo[0]!.filename);
+    expect(msg).toContain('Total: 2 fotos');
+    expect(buildWhatsAppLink(msg)).toContain('https://wa.me/?text=');
+  });
+
+  it('validates and generates short D1 gallery slugs', () => {
+    const slug = generateShortSlug(6);
+    expect(slug).toHaveLength(6);
+    expect(isValidSlug(slug)).toBe(true);
+    expect(isValidSlug('boda-valeria-2026')).toBe(true);
+    expect(isValidSlug('a')).toBe(false);
+    expect(isValidSlug('../bad')).toBe(false);
+  });
+
+  it('extracts gallery slugs from full /g/ links, ?s= links, and raw aliases', () => {
+    expect(extractGallerySlug('https://gallerycraft.pages.dev/g/motos-domingo')).toBe('motos-domingo');
+    expect(extractGallerySlug('https://gallerycraft.pages.dev/?s=x7K9mP')).toBe('x7K9mP');
+    expect(extractGallerySlug('/g/boda_2026')).toBe('boda_2026');
+    expect(extractGallerySlug('mi-galeria')).toBe('mi-galeria');
+    expect(extractGallerySlug('a')).toBeNull();
+  });
+
+  it('hashes and verifies per-gallery edit passwords with PBKDF2-SHA256', async () => {
+    const hash = await hashEditPassword('mi-clave-segura');
+    expect(hash.startsWith('pbkdf2$')).toBe(true);
+    expect(hash).not.toContain('mi-clave-segura');
+    expect(await verifyEditPassword('mi-clave-segura', hash)).toBe(true);
+    expect(await verifyEditPassword('clave-incorrecta', hash)).toBe(false);
+    expect(await verifyEditPassword('mi-clave-segura', null)).toBe(false);
+  });
+});

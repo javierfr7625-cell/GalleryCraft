@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1067" width="1600" height="1067">
+    <defs>
+      <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0b1020"/><stop offset="65%" stop-color="#182238"/><stop offset="100%" stop-color="#08090c"/></linearGradient>
+      <filter id="blur"><feGaussianBlur stdDeviation="16"/></filter>
+      <filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.06"/></feComponentTransfer></filter>
+    </defs>
+    <rect width="1600" height="1067" fill="url(#night)"/>
+    <g filter="url(#blur)">
+      <circle cx="260" cy="240" r="56" fill="#ffc14d" fill-opacity="0.72"/>
+      <circle cx="520" cy="190" r="42" fill="#ffe19e" fill-opacity="0.6"/>
+      <circle cx="810" cy="260" r="64" fill="#ffc14d" fill-opacity="0.65"/>
+      <circle cx="1120" cy="200" r="48" fill="#ffe19e" fill-opacity="0.68"/>
+      <circle cx="1360" cy="250" r="58" fill="#74aaff" fill-opacity="0.32"/>
+      <circle cx="420" cy="780" r="80" fill="#ffc14d" fill-opacity="0.24"/>
+      <circle cx="1040" cy="820" r="95" fill="#74aaff" fill-opacity="0.22"/>
+    </g>
+    <rect x="0" y="640" width="1600" height="427" fill="#090a0e" fill-opacity="0.75"/>
+    <line x1="0" y1="640" x2="1600" y2="640" stroke="#74aaff" stroke-opacity="0.28" stroke-width="2"/>
+    <path d="M120,210 Q800,370 1480,210" stroke="#fff" stroke-opacity="0.16" stroke-width="2" fill="none"/>
+    <g fill="#ffe8b3">
+      <circle cx="240" cy="246" r="5"/><circle cx="460" cy="285" r="5"/><circle cx="680" cy="306" r="5"/><circle cx="920" cy="306" r="5"/><circle cx="1140" cy="285" r="5"/><circle cx="1360" cy="246" r="5"/>
+    </g>
+    <rect width="1600" height="1067" filter="url(#g)"/>
+    </svg>

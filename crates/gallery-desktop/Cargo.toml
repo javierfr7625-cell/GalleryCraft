@@ -1,0 +1,17 @@
+[package]
+name = "gallery-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+eframe.workspace = true
+egui.workspace = true
+gallery-providers.workspace = true
+gallery-schema.workspace = true
+log.workspace = true
+serde_json.workspace = true

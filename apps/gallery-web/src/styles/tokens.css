@@ -1,0 +1,168 @@
+@import "tailwindcss";
+
+/*
+ * GalleryCraft Design Tokens — Authentic ArtCraft Visual System
+ * Source alignment:
+ *   - storytold/artcraft/artcraft-native/src/theme.rs (dark "Viewport" chrome)
+ *   - storytold/artcraft-services/frontend/apps/artcraft-website-next/src/app/globals.css
+ *
+ * Surface palette shares one structural language:
+ *   - 1px hairline rules (var(--line))
+ *   - square media tiles and panels (0px radius)
+ *   - crisp 3px radius on interactive controls
+ *   - single brand blue accent (#2d81ff / #74aaff dark / #1659c4 light)
+ *   - Archivo (display), Inter (body), Geist Mono (HUD micro-labels)
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Defaults map dynamically via light-dark() to follow system preference */
+  --bg: light-dark(#f2f1ee, #121316);
+  --panel: light-dark(#faf9f7, #101014);
+  --controls: light-dark(#e9e8e4, #1e1f22);
+  --chrome: light-dark(#e4e2dc, #0a0a0c);
+  --sunken: light-dark(#e2e0da, #060607);
+
+  --ink: light-dark(#101014, #f2f1ee);
+  --ink-strong: light-dark(#000000, #ffffff);
+  --muted: light-dark(rgba(16, 16, 20, 0.62), rgba(242, 241, 238, 0.60));
+  --dim: light-dark(rgba(16, 16, 20, 0.50), rgba(242, 241, 238, 0.50));
+  --faint: light-dark(rgba(16, 16, 20, 0.42), rgba(242, 241, 238, 0.40));
+
+  --line: light-dark(rgba(16, 16, 20, 0.16), rgba(255, 255, 255, 0.15));
+  --line-dashed: light-dark(rgba(16, 16, 20, 0.28), rgba(255, 255, 255, 0.25));
+  --line-strong: light-dark(rgba(16, 16, 20, 0.42), rgba(242, 241, 238, 0.40));
+
+  --wash: light-dark(rgba(16, 16, 20, 0.04), rgba(255, 255, 255, 0.05));
+  --wash-selected: light-dark(rgba(16, 16, 20, 0.08), rgba(255, 255, 255, 0.08));
+  --wash-hover: light-dark(rgba(16, 16, 20, 0.11), rgba(255, 255, 255, 0.10));
+
+  --accent: #2d81ff;
+  --accent-400: light-dark(#2d81ff, #59a7ff);
+  --accent-ink: light-dark(#1659c4, #74aaff);
+
+  --invert-bg: light-dark(#101014, #ffffff);
+  --invert-fg: light-dark(#f2f1ee, #0b0b0c);
+
+  --danger: light-dark(#b3261e, #f87171);
+  --danger-fill: #d33242;
+  --badge-warn: light-dark(#9a5b00, #ffc14d);
+  --badge-warn-bg: light-dark(rgba(180, 83, 9, 0.12), rgba(255, 193, 77, 0.14));
+
+  --radius-control: 3px;
+  --radius-surface: 0px;
+
+  --font-display: "Archivo", system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --topbar-h: 56px;
+
+  /* Reflect explicit <meta name="color-scheme"> override back to CSS */
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100dvh;
+    overflow-x: clip;
+    margin: 0;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+  }
+}
+
+/* Typography signatures from artcraft-native/src/theme.rs */
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 620;
+  font-stretch: 118%;
+  letter-spacing: -0.025em;
+}
+
+.font-mono-ui {
+  font-family: var(--font-mono);
+}
+
+.hud-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.section-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+/* Native <dialog> scroll containment (no html/body overflow mutation) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(6, 6, 7, 0.88);
+  backdrop-filter: blur(4px);
+}
+
+/* Subtle architectural corner ticks on featured frames */
+.corner-ticks {
+  position: relative;
+}
+.corner-ticks::before,
+.corner-ticks::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  z-index: 2;
+  border-color: var(--line-strong);
+  border-style: solid;
+}
+.corner-ticks::before {
+  top: 0;
+  left: 0;
+  border-width: 1px 0 0 1px;
+}
+.corner-ticks::after {
+  bottom: 0;
+  right: 0;
+  border-width: 0 1px 1px 0;
+}
+
+/* Thin studio scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}

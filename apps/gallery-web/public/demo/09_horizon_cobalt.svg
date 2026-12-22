@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1067" width="1600" height="1067">
+    <defs>
+      <linearGradient id="csky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1d355e"/><stop offset="48%" stop-color="#2d81ff" stop-opacity="0.55"/><stop offset="100%" stop-color="#111319"/></linearGradient>
+      <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#162134"/><stop offset="100%" stop-color="#07080a"/></linearGradient>
+      <filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="3"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.06"/></feComponentTransfer></filter>
+    </defs>
+    <rect width="1600" height="620" fill="url(#csky)"/>
+    <rect y="620" width="1600" height="447" fill="url(#sea)"/>
+    <circle cx="1120" cy="490" r="68" fill="#f2f1ee" fill-opacity="0.92"/>
+    <rect x="1030" y="620" width="180" height="2" fill="#f2f1ee" fill-opacity="0.7"/>
+    <rect x="1060" y="646" width="120" height="2" fill="#f2f1ee" fill-opacity="0.45"/>
+    <rect x="1085" y="674" width="70" height="1.5" fill="#f2f1ee" fill-opacity="0.3"/>
+    <line x1="0" y1="620" x2="1600" y2="620" stroke="#fff" stroke-opacity="0.28"/>
+    <rect width="1600" height="1067" filter="url(#g)"/>
+    </svg>

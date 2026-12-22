@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1067" width="1600" height="1067">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#2b303a"/><stop offset="55%" stop-color="#191b20"/><stop offset="100%" stop-color="#0d0e11"/>
+      </linearGradient>
+      <linearGradient id="sun" x1="0" y1="0" x2="0.8" y2="1">
+        <stop offset="0%" stop-color="#f2e6d0" stop-opacity="0.92"/><stop offset="55%" stop-color="#b89d76" stop-opacity="0.35"/><stop offset="100%" stop-color="#0d0e11" stop-opacity="0"/>
+      </linearGradient>
+      <filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.06"/></feComponentTransfer></filter>
+    </defs>
+    <rect width="1600" height="1067" fill="url(#sky)"/>
+    <polygon points="0,0 760,0 1320,1067 0,1067" fill="url(#sun)"/>
+    <rect x="0" y="690" width="1600" height="377" fill="#141518"/>
+    <polygon points="0,690 760,690 1120,1067 0,1067" fill="#d8cbb6" fill-opacity="0.16"/>
+    <rect x="980" y="120" width="620" height="570" fill="#101115"/>
+    <rect x="1030" y="180" width="140" height="510" fill="#090a0d"/>
+    <rect x="1220" y="180" width="140" height="510" fill="#090a0d"/>
+    <rect x="1410" y="180" width="140" height="510" fill="#090a0d"/>
+    <line x1="0" y1="690" x2="1600" y2="690" stroke="#f2f1ee" stroke-opacity="0.22" stroke-width="2"/>
+    <circle cx="620" cy="610" r="14" fill="#0a0a0c"/><rect x="608" y="626" width="24" height="72" fill="#0a0a0c"/>
+    <circle cx="658" cy="616" r="12" fill="#f2f1ee" fill-opacity="0.88"/><polygon points="642,698 674,698 666,630 650,630" fill="#f2f1ee" fill-opacity="0.82"/>
+    <polygon points="608,698 632,698 860,1067 790,1067" fill="#000" fill-opacity="0.45"/>
+    <polygon points="642,698 674,698 920,1067 868,1067" fill="#000" fill-opacity="0.38"/>
+    <rect width="1600" height="1067" filter="url(#g)"/>
+    </svg>

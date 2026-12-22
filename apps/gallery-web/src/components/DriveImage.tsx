@@ -1,0 +1,127 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { buildThumbFallbackChain } from '../lib/providers';
+
+interface DriveImageProps {
+  src: string;
+  photoId?: string;
+  alt: string;
+  width?: number;
+  height?: number;
+  loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
+  draggable?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+  preserveNaturalAspect?: boolean;
+  onDoubleClick?: () => void;
+}
+
+/**
+ * Resilient image loader tailored for Google Drive CDN quirks:
+ * - Always sends `referrerPolicy="no-referrer"` to prevent lh3 403 blocks.
+ * - Retries failed thumbnails with jittered backoff across lh3 / drive.google.com fallback sizes.
+ * - Shows a clean ArtCraft skeleton placeholder and manual Retry button if all attempts fail.
+ */
+export function DriveImage({
+  src,
+  photoId,
+  alt,
+  width,
+  height,
+  loading = 'lazy',
+  fetchPriority,
+  draggable,
+  className,
+  style,
+  preserveNaturalAspect = false,
+  onDoubleClick,
+}: DriveImageProps) {
+  const candidates = useMemo(() => buildThumbFallbackChain(src, photoId), [src, photoId]);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [naturalRatio, setNaturalRatio] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setAttempt(0);
+    setFailed(false);
+    setNaturalRatio(null);
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, [src, photoId]);
+
+  const currentSrc = candidates[Math.min(attempt, candidates.length - 1)] ?? src;
+
+  const handleError = () => {
+    if (attempt + 1 < candidates.length) {
+      // Jittered backoff spreads out concurrent Google Drive CDN retries
+      const delayMs = 350 + attempt * 500 + Math.floor(Math.random() * 450);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        setAttempt((prev) => prev + 1);
+      }, delayMs);
+    } else {
+      setFailed(true);
+    }
+  };
+
+  const handleManualRetry = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setFailed(false);
+    setAttempt(0);
+  };
+
+  if (failed) {
+    return (
+      <div
+        className="flex h-full min-h-[160px] w-full flex-col items-center justify-center gap-2 bg-[var(--sunken)] p-4 text-center"
+        style={style}
+      >
+        <span className="hud-label text-[10px] text-[var(--muted)]">Error de cuota / red</span>
+        <span className="max-w-full truncate font-mono-ui text-[11px] text-[var(--faint)]">{alt}</span>
+        <button
+          type="button"
+          onClick={handleManualRetry}
+          className="hud-label mt-1 flex h-[28px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-2.5 text-[10px] text-[var(--ink-strong)] hover:bg-[var(--wash-hover)]"
+        >
+          <RefreshCw size={11} aria-hidden="true" />
+          Reintentar
+        </button>
+      </div>
+    );
+  }
+
+  const handleLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    if (!preserveNaturalAspect) return;
+    const img = event.currentTarget;
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      setNaturalRatio(`${img.naturalWidth} / ${img.naturalHeight}`);
+    }
+  };
+
+  const mergedStyle = preserveNaturalAspect && naturalRatio
+    ? { ...style, aspectRatio: naturalRatio }
+    : style;
+
+  return (
+    <img
+      src={currentSrc}
+      alt={alt}
+      width={width}
+      height={height}
+      loading={loading}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      fetchPriority={fetchPriority}
+      draggable={draggable}
+      onLoad={handleLoad}
+      onError={handleError}
+      onDoubleClick={onDoubleClick}
+      className={className}
+      style={mergedStyle}
+    />
+  );
+}

@@ -1,0 +1,107 @@
+{
+  "version": "1.0",
+  "title": "Valeria & Mateo — Archivo Editorial",
+  "date": "2026-10-18",
+  "provider": "demo",
+  "cover_id": "GC-001",
+  "photographer": "Estudio GalleryCraft",
+  "description": "Manifiesto de ejemplo v1.0 compatible con Google Drive, Cloudflare R2 y hosting estático.",
+  "sections": [
+    {
+      "name": "Ceremonia",
+      "photos": [
+        {
+          "id": "GC-001",
+          "filename": "IMG_001_courtyard_light.svg",
+          "thumb_url": "/demo/01_courtyard_light.svg",
+          "download_url": "/demo/01_courtyard_light.svg",
+          "width": 1600,
+          "height": 1067,
+          "alt": "Patio de piedra arquitectónica con luz lateral al atardecer"
+        },
+        {
+          "id": "GC-002",
+          "filename": "IMG_002_spiral_travertine.svg",
+          "thumb_url": "/demo/02_spiral_travertine.svg",
+          "download_url": "/demo/02_spiral_travertine.svg",
+          "width": 1067,
+          "height": 1600,
+          "alt": "Escalera de caracol en travertino con lucernario cenital"
+        },
+        {
+          "id": "GC-003",
+          "filename": "IMG_003_arch_window.svg",
+          "thumb_url": "/demo/03_arch_window.svg",
+          "download_url": "/demo/03_arch_window.svg",
+          "width": 1600,
+          "height": 1067,
+          "alt": "Ventanal en arco proyectando haz de luz fría sobre suelo oscuro"
+        }
+      ]
+    },
+    {
+      "name": "Retratos & Detalles",
+      "photos": [
+        {
+          "id": "GC-004",
+          "filename": "IMG_004_orchid_chiaroscuro.svg",
+          "thumb_url": "/demo/04_orchid_chiaroscuro.svg",
+          "download_url": "/demo/04_orchid_chiaroscuro.svg",
+          "width": 1067,
+          "height": 1600,
+          "alt": "Ramo minimalista de orquídeas en claroscuro"
+        },
+        {
+          "id": "GC-006",
+          "filename": "IMG_006_basalt_rings.svg",
+          "thumb_url": "/demo/06_basalt_rings.svg",
+          "download_url": "/demo/06_basalt_rings.svg",
+          "width": 1067,
+          "height": 1600,
+          "alt": "Alianzas cepilladas sobre losa de basalto oscuro"
+        },
+        {
+          "id": "GC-008",
+          "filename": "IMG_008_monolith_portrait.svg",
+          "thumb_url": "/demo/08_monolith_portrait.svg",
+          "download_url": "/demo/08_monolith_portrait.svg",
+          "width": 1067,
+          "height": 1600,
+          "alt": "Silueta arquitectónica junto a monolito negro y luz rasante"
+        }
+      ]
+    },
+    {
+      "name": "Recepción",
+      "photos": [
+        {
+          "id": "GC-005",
+          "filename": "IMG_005_pavilion_dusk.svg",
+          "thumb_url": "/demo/05_pavilion_dusk.svg",
+          "download_url": "/demo/05_pavilion_dusk.svg",
+          "width": 1600,
+          "height": 1067,
+          "alt": "Mesa larga en pabellón de cristal iluminada con velas al anochecer"
+        },
+        {
+          "id": "GC-007",
+          "filename": "IMG_007_terrace_bokeh.svg",
+          "thumb_url": "/demo/07_terrace_bokeh.svg",
+          "download_url": "/demo/07_terrace_bokeh.svg",
+          "width": 1600,
+          "height": 1067,
+          "alt": "Terraza nocturna con luces cálidas y reflejo cobalto"
+        },
+        {
+          "id": "GC-009",
+          "filename": "IMG_009_horizon_cobalt.svg",
+          "thumb_url": "/demo/09_horizon_cobalt.svg",
+          "download_url": "/demo/09_horizon_cobalt.svg",
+          "width": 1600,
+          "height": 1067,
+          "alt": "Horizonte marino en azul cobalto con luna sobre el agua"
+        }
+      ]
+    }
+  ]
+}
