@@ -15,8 +15,9 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::gdrive_api::{
-  DriveAuthConfig, DriveFolder, DriveImageItem, PkcePair, TOKEN_ENDPOINT, list_folder_images_url,
-  list_folders_url, parse_drive_folders_response, parse_drive_images_response,
+  DRIVE_FILES_ENDPOINT, DriveAuthConfig, DriveFolder, DriveImageItem, PkcePair, TOKEN_ENDPOINT,
+  list_folder_images_url, list_folders_url_with_token, parse_drive_folders_page,
+  parse_drive_images_response,
 };
 
 const CALLBACK_TIMEOUT_SECS: u64 = 180;
@@ -217,20 +218,81 @@ pub fn exchange_code_for_token(
 
 pub fn fetch_drive_folders(access_token: &str, page_size: u32) -> Result<Vec<DriveFolder>, ClientError> {
   let client = build_http_client()?;
+  let mut all = Vec::new();
+  let mut page_token: Option<String> = None;
+
+  for _ in 0..3 {
+    let url = list_folders_url_with_token(page_size, page_token.as_deref());
+    let resp = client
+      .get(url)
+      .bearer_auth(access_token)
+      .send()
+      .map_err(|err| ClientError::Http(err.to_string()))?;
+    let status = resp.status();
+    let body = resp.text().map_err(|err| ClientError::Http(err.to_string()))?;
+    if !status.is_success() {
+      return Err(ClientError::Api {
+        status: status.as_u16(),
+        message: extract_api_error(&body),
+      });
+    }
+    let (mut page, next) = parse_drive_folders_page(&body).map_err(|err| ClientError::InvalidJson(err.to_string()))?;
+    all.append(&mut page);
+    page_token = next;
+    if page_token.is_none() {
+      break;
+    }
+  }
+  Ok(all)
+}
+
+#[derive(Serialize)]
+struct AnyonePermission<'a> {
+  role: &'a str,
+  #[serde(rename = "type")]
+  kind: &'a str,
+}
+
+pub fn make_drive_folder_public(access_token: &str, folder_id: &str) -> Result<(), ClientError> {
+  let client = build_http_client()?;
+  let url = format!("{DRIVE_FILES_ENDPOINT}/{}/permissions", folder_id.trim());
   let resp = client
-    .get(list_folders_url(page_size))
+    .post(url)
     .bearer_auth(access_token)
+    .json(&AnyonePermission {
+      role: "reader",
+      kind: "anyone",
+    })
     .send()
     .map_err(|err| ClientError::Http(err.to_string()))?;
   let status = resp.status();
-  let body = resp.text().map_err(|err| ClientError::Http(err.to_string()))?;
+  if !status.is_success() {
+    let body = resp.text().unwrap_or_default();
+    return Err(ClientError::Api {
+      status: status.as_u16(),
+      message: extract_api_error(&body),
+    });
+  }
+  Ok(())
+}
+
+pub fn fetch_thumbnail_bytes(url: &str) -> Result<Vec<u8>, ClientError> {
+  let client = build_http_client()?;
+  let resp = client
+    .get(url)
+    .send()
+    .map_err(|err| ClientError::Http(err.to_string()))?;
+  let status = resp.status();
   if !status.is_success() {
     return Err(ClientError::Api {
       status: status.as_u16(),
-      message: body,
+      message: "thumbnail fetch failed".to_string(),
     });
   }
-  parse_drive_folders_response(&body).map_err(|err| ClientError::InvalidJson(err.to_string()))
+  resp
+    .bytes()
+    .map(|b| b.to_vec())
+    .map_err(|err| ClientError::Http(err.to_string()))
 }
 
 pub fn fetch_drive_folder_images(

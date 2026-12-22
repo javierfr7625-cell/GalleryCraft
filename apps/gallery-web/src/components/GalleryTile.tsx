@@ -11,6 +11,8 @@ interface GalleryTileProps {
   onOpen: () => void;
   onToggleFavorite: () => void;
   onDownload: () => void;
+  onImageLoad?: () => void;
+  onImageFail?: () => void;
 }
 
 /**
@@ -26,6 +28,8 @@ export function GalleryTile({
   onOpen,
   onToggleFavorite,
   onDownload,
+  onImageLoad,
+  onImageFail,
 }: GalleryTileProps) {
   const [lang] = useLang();
   const isEs = lang === 'es';
@@ -53,6 +57,8 @@ export function GalleryTile({
           width={photo.width}
           height={photo.height}
           preserveNaturalAspect={isMasonry}
+          onImageLoad={onImageLoad}
+          onImageFail={onImageFail}
           style={isMasonry ? { aspectRatio: `${photo.width} / ${photo.height}` } : undefined}
           className={`block w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] ${
             isMasonry ? 'h-auto' : 'h-full'

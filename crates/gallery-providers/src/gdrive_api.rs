@@ -16,6 +16,7 @@ use crate::gdrive::{download_url, thumbnail_url};
 use crate::shortlink::{ShortLinkKind, encode_shortlink};
 
 pub const DEFAULT_SCOPE: &str = "https://www.googleapis.com/auth/drive.readonly";
+pub const DRIVE_FULL_SCOPE: &str = "https://www.googleapis.com/auth/drive";
 pub const AUTH_ENDPOINT: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 pub const TOKEN_ENDPOINT: &str = "https://oauth2.googleapis.com/token";
 pub const DRIVE_FILES_ENDPOINT: &str = "https://www.googleapis.com/drive/v3/files";
@@ -41,6 +42,7 @@ pub struct DriveFolder {
   pub name: String,
   pub modified_time: Option<String>,
   pub photo_count_hint: Option<usize>,
+  pub is_public: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,9 +66,17 @@ pub enum DriveApiError {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct DriveFilesEnvelope {
   #[serde(default)]
   files: Vec<RawDriveFile>,
+  next_page_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawPermission {
+  #[serde(rename = "type")]
+  kind: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -79,6 +89,7 @@ struct RawDriveFile {
   modified_time: Option<String>,
   thumbnail_link: Option<String>,
   image_media_metadata: Option<RawImageMeta>,
+  permissions: Option<Vec<RawPermission>>,
 }
 
 #[derive(Deserialize)]
@@ -107,7 +118,7 @@ impl DriveAuthConfig {
       client_id,
       client_secret,
       redirect_port,
-      scope: DEFAULT_SCOPE.to_string(),
+      scope: DRIVE_FULL_SCOPE.to_string(),
     })
   }
 
@@ -143,14 +154,23 @@ pub fn build_oauth_authorize_url(config: &DriveAuthConfig, pkce: &PkcePair) -> S
 }
 
 pub fn list_folders_url(page_size: u32) -> String {
+  list_folders_url_with_token(page_size, None)
+}
+
+pub fn list_folders_url_with_token(page_size: u32, page_token: Option<&str>) -> String {
   let query = "mimeType='application/vnd.google-apps.folder' and trashed=false";
-  let fields = "files(id,name,modifiedTime)";
-  format!(
+  let fields = "nextPageToken,files(id,name,modifiedTime,permissions(type))";
+  let mut url = format!(
     "{DRIVE_FILES_ENDPOINT}?q={}&fields={}&orderBy=modifiedTime%20desc&pageSize={}",
     percent_encode(query),
     percent_encode(fields),
     page_size.clamp(1, 100),
-  )
+  );
+  if let Some(token) = page_token.filter(|t| !t.is_empty()) {
+    url.push_str("&pageToken=");
+    url.push_str(&percent_encode(token));
+  }
+  url
 }
 
 pub fn list_folder_images_url(folder_id: &str, page_size: u32) -> String {
@@ -165,20 +185,31 @@ pub fn list_folder_images_url(folder_id: &str, page_size: u32) -> String {
 }
 
 pub fn parse_drive_folders_response(body: &str) -> Result<Vec<DriveFolder>, DriveApiError> {
+  let (folders, _) = parse_drive_folders_page(body)?;
+  Ok(folders)
+}
+
+pub fn parse_drive_folders_page(body: &str) -> Result<(Vec<DriveFolder>, Option<String>), DriveApiError> {
   let env: DriveFilesEnvelope =
     serde_json::from_str(body).map_err(|err| DriveApiError::InvalidResponse(err.to_string()))?;
-  Ok(
-    env
-      .files
-      .into_iter()
-      .map(|file| DriveFolder {
+  let folders = env
+    .files
+    .into_iter()
+    .map(|file| {
+      let is_public = file
+        .permissions
+        .as_ref()
+        .map(|perms| perms.iter().any(|p| p.kind.as_deref() == Some("anyone")));
+      DriveFolder {
         id: file.id,
         name: file.name,
         modified_time: file.modified_time,
         photo_count_hint: None,
-      })
-      .collect(),
-  )
+        is_public,
+      }
+    })
+    .collect();
+  Ok((folders, env.next_page_token))
 }
 
 pub fn parse_drive_images_response(body: &str) -> Result<Vec<DriveImageItem>, DriveApiError> {
@@ -300,15 +331,16 @@ mod tests {
     let url = build_oauth_authorize_url(&cfg, &pkce);
     assert!(url.contains("code_challenge_method=S256"));
     assert!(url.contains("127.0.0.1%3A48123"));
-    assert!(url.contains("drive.readonly"));
+    assert!(url.contains("auth%2Fdrive"));
   }
 
   #[test]
   fn parses_folders_and_builds_valid_manifest() {
-    let json = r#"{"files":[{"id":"1FolderId1234567890123456","name":"Ceremonia","modifiedTime":"2026-10-18T12:00:00Z"}]}"#;
+    let json = r#"{"files":[{"id":"1FolderId1234567890123456","name":"Ceremonia","modifiedTime":"2026-10-18T12:00:00Z","permissions":[{"type":"anyone"}]}]}"#;
     let folders = parse_drive_folders_response(json).expect("parse folders");
     assert_eq!(folders.len(), 1);
     assert_eq!(folders[0].name, "Ceremonia");
+    assert_eq!(folders[0].is_public, Some(true));
 
     let images = vec![DriveImageItem {
       id: "1TestImg010000000000000000001".to_string(),

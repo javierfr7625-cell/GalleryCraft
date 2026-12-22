@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { FolderOpen, Languages, Layers, Moon, Share2, Sun } from 'lucide-react';
+import { Languages, Layers, Moon, Share2, Sun } from 'lucide-react';
 import { useLang } from '../lib/i18n';
 
 interface TopBarProps {
   activeRoute: 'gallery' | 'studio';
   providerBadge?: string;
   hidden?: boolean;
-  onOpenSource?: () => void;
+  desktopMode?: boolean;
   onShare?: () => void;
 }
 
@@ -30,9 +30,16 @@ function getEffectiveDark(scheme: SchemeState): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-export function TopBar({ activeRoute, providerBadge, hidden = false, onOpenSource, onShare }: TopBarProps) {
+export function TopBar({ activeRoute, providerBadge, hidden = false, desktopMode = false, onShare }: TopBarProps) {
   const [scheme, setScheme] = useState<SchemeState>('dark');
   const [lang, setLang] = useLang();
+  const [isDesktop, setIsDesktop] = useState(desktopMode);
+
+  useEffect(() => {
+    if (desktopMode || window.location.search.includes('desktop=1')) {
+      setIsDesktop(true);
+    }
+  }, [desktopMode]);
 
   useEffect(() => {
     const initial = getStoredScheme();
@@ -79,11 +86,11 @@ export function TopBar({ activeRoute, providerBadge, hidden = false, onOpenSourc
       }`}
       style={{ height: 'var(--topbar-h)' }}
     >
-      <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex items-center gap-4 min-w-0">
+      <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <a
-            href="/"
-            className="flex items-center gap-2.5 text-[var(--ink-strong)] no-underline shrink-0"
+            href={isDesktop ? '/studio/?desktop=1' : '/'}
+            className="flex shrink-0 items-center gap-2 text-[var(--ink-strong)] no-underline sm:gap-2.5"
             aria-label="GalleryCraft Home"
           >
             <svg width="20" height="20" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -93,25 +100,27 @@ export function TopBar({ activeRoute, providerBadge, hidden = false, onOpenSourc
               <rect x="20" y="7" width="5" height="18" fill="#f2f1ee" />
               <rect x="7" y="20" width="11" height="5" fill="#f2f1ee" fillOpacity="0.55" />
             </svg>
-            <span className="font-display text-[15px] tracking-tight">GalleryCraft</span>
+            <span className="font-display text-[14px] tracking-tight sm:text-[15px]">GalleryCraft</span>
           </a>
 
           <span className="hidden h-4 w-px bg-[var(--line)] sm:block" aria-hidden="true" />
 
           <nav aria-label={isEs ? 'Navegación principal' : 'Primary navigation'} className="hidden items-center gap-1 sm:flex">
+            {!isDesktop ? (
+              <a
+                href="/"
+                aria-current={activeRoute === 'gallery' ? 'page' : undefined}
+                className={`hud-label rounded-[3px] border px-2.5 py-1.5 no-underline transition-colors ${
+                  activeRoute === 'gallery'
+                    ? 'border-[var(--line-strong)] bg-[var(--wash-selected)] text-[var(--ink-strong)]'
+                    : 'border-transparent text-[var(--muted)] hover:bg-[var(--wash-hover)] hover:text-[var(--ink-strong)]'
+                }`}
+              >
+                {isEs ? 'Galería' : 'Gallery'}
+              </a>
+            ) : null}
             <a
-              href="/"
-              aria-current={activeRoute === 'gallery' ? 'page' : undefined}
-              className={`hud-label rounded-[3px] border px-2.5 py-1.5 no-underline transition-colors ${
-                activeRoute === 'gallery'
-                  ? 'border-[var(--line-strong)] bg-[var(--wash-selected)] text-[var(--ink-strong)]'
-                  : 'border-transparent text-[var(--muted)] hover:bg-[var(--wash-hover)] hover:text-[var(--ink-strong)]'
-              }`}
-            >
-              {isEs ? 'Galería' : 'Gallery'}
-            </a>
-            <a
-              href="/studio"
+              href={isDesktop ? '/studio/?desktop=1' : '/studio'}
               aria-current={activeRoute === 'studio' ? 'page' : undefined}
               className={`hud-label flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1.5 no-underline transition-colors ${
                 activeRoute === 'studio'
@@ -120,7 +129,7 @@ export function TopBar({ activeRoute, providerBadge, hidden = false, onOpenSourc
               }`}
             >
               <Layers size={12} strokeWidth={1.75} aria-hidden="true" />
-              Studio
+              {isDesktop ? 'Desktop Studio' : 'Studio'}
             </a>
           </nav>
 
@@ -137,23 +146,12 @@ export function TopBar({ activeRoute, providerBadge, hidden = false, onOpenSourc
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {onOpenSource ? (
-            <button
-              type="button"
-              onClick={onOpenSource}
-              className="hud-label flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3 text-[var(--ink)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--wash-hover)] hover:text-[var(--ink-strong)]"
-            >
-              <FolderOpen size={13} strokeWidth={1.75} aria-hidden="true" />
-              <span className="hidden sm:inline">{isEs ? 'Cargar' : 'Load'}</span>
-            </button>
-          ) : null}
-
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {onShare ? (
             <button
               type="button"
               onClick={onShare}
-              className="hud-label flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-3 text-[var(--invert-fg)] transition-opacity hover:opacity-90"
+              className="hud-label flex h-[32px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-2.5 text-[var(--invert-fg)] transition-opacity hover:opacity-90 sm:h-[34px] sm:px-3"
             >
               <Share2 size={13} strokeWidth={1.75} aria-hidden="true" />
               <span className="hidden sm:inline">{isEs ? 'Compartir' : 'Share'}</span>
@@ -166,7 +164,7 @@ export function TopBar({ activeRoute, providerBadge, hidden = false, onOpenSourc
             onClick={toggleLang}
             aria-label={isEs ? 'Switch language to English' : 'Cambiar idioma a español'}
             title={isEs ? 'Idioma actual: Español (clic para inglés)' : 'Current language: English (click for Spanish)'}
-            className="hud-label flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2.5 text-[10px] text-[var(--muted)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--wash-hover)]"
+            className="hud-label flex h-[32px] cursor-pointer items-center gap-1 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2 text-[10px] text-[var(--muted)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--wash-hover)] sm:h-[34px] sm:gap-1.5 sm:px-2.5"
           >
             <Languages size={13} strokeWidth={1.75} className="text-[var(--ink)]" aria-hidden="true" />
             <span className={!isEs ? 'font-bold text-[var(--accent-ink)]' : 'opacity-60'}>EN</span>
@@ -187,7 +185,7 @@ export function TopBar({ activeRoute, providerBadge, hidden = false, onOpenSourc
                   : 'Switch to Viewport dark theme'
             }
             title={isDark ? (isEs ? 'Blueprint (claro)' : 'Blueprint (light)') : 'Viewport (dark)'}
-            className="flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--ink)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--wash-hover)] hover:text-[var(--ink-strong)]"
+            className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--ink)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--wash-hover)] hover:text-[var(--ink-strong)] sm:h-[34px] sm:w-[34px]"
           >
             {isDark ? <Sun size={14} strokeWidth={1.75} /> : <Moon size={14} strokeWidth={1.75} />}
           </button>

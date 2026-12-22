@@ -34,7 +34,7 @@ export function GalleryHero({
   if (layout === 'split') {
     return (
       <section className="border-b border-[var(--line)] bg-[var(--panel)]">
-        <div className="grid min-h-[calc(100dvh-var(--topbar-h))] w-full grid-cols-1 lg:grid-cols-12">
+        <div className="grid min-h-[calc(100svh-var(--topbar-h))] w-full grid-cols-1 lg:grid-cols-12">
           <div className="flex flex-col justify-between gap-6 border-b border-[var(--line)] p-6 sm:p-10 lg:col-span-5 lg:border-b-0 lg:border-r">
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
@@ -101,7 +101,7 @@ export function GalleryHero({
 
   if (layout === 'classic') {
     return (
-      <section className="flex min-h-[calc(100dvh-var(--topbar-h))] flex-col border-b border-[var(--line)] bg-[var(--panel)]">
+      <section className="flex min-h-[calc(100svh-var(--topbar-h))] flex-col border-b border-[var(--line)] bg-[var(--panel)]">
         <div className="w-full flex-1 px-0 pt-0">
           <div className="relative h-full min-h-[42svh] w-full overflow-hidden bg-[var(--sunken)]">
             {coverPhoto ? (
@@ -166,7 +166,7 @@ export function GalleryHero({
 
   if (layout === 'left') {
     return (
-      <section className="relative flex h-[calc(100dvh-var(--topbar-h))] min-h-[500px] w-full items-end overflow-hidden bg-[#060607]">
+      <section className="relative flex h-[calc(100svh-var(--topbar-h))] min-h-[460px] w-full items-end overflow-hidden bg-[#060607]">
         {coverImage}
         <div
           className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060607]/85 via-[#060607]/30 to-[#060607]/15"
@@ -188,7 +188,7 @@ export function GalleryHero({
 
   if (layout === 'frame') {
     return (
-      <section className="relative flex h-[calc(100dvh-var(--topbar-h))] min-h-[500px] w-full items-center justify-center overflow-hidden bg-[#060607] p-4 sm:p-7">
+      <section className="relative flex h-[calc(100svh-var(--topbar-h))] min-h-[460px] w-full items-center justify-center overflow-hidden bg-[#060607] p-4 sm:p-7">
         {coverImage}
         <div className="pointer-events-none absolute inset-0 bg-[#060607]/40" aria-hidden="true" />
         <div className="relative z-10 flex h-full w-full flex-col items-center justify-center border border-white/75 px-6 text-center">
@@ -209,7 +209,7 @@ export function GalleryHero({
 
   if (layout === 'editorial') {
     return (
-      <section className="relative flex h-[calc(100dvh-var(--topbar-h))] min-h-[500px] w-full flex-col justify-between overflow-hidden bg-[#060607] px-6 py-8 sm:px-12 sm:py-12">
+      <section className="relative flex h-[calc(100svh-var(--topbar-h))] min-h-[460px] w-full flex-col justify-between overflow-hidden bg-[#060607] px-6 py-8 sm:px-12 sm:py-12">
         {coverImage}
         <div
           className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#060607]/75 via-[#060607]/45 to-[#060607]/25"
@@ -236,7 +236,7 @@ export function GalleryHero({
 
   // DEFAULT: 'center'
   return (
-    <section className="relative flex h-[calc(100dvh-var(--topbar-h))] min-h-[500px] w-full flex-col items-center justify-center overflow-hidden bg-[#060607] px-6 text-center">
+    <section className="relative flex h-[calc(100svh-var(--topbar-h))] min-h-[460px] w-full flex-col items-center justify-center overflow-hidden bg-[#060607] px-6 text-center">
       {coverImage}
       <div
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(6,6,7,0.34)_0%,rgba(6,6,7,0.52)_65%,rgba(6,6,7,0.72)_100%)]"

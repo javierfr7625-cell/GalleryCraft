@@ -42,6 +42,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending · `[!]` Blocked / Requ
 - [x] Wire live loopback HTTP listener (`127.0.0.1:48123/oauth/callback`) + CSPRNG PKCE verifier (`getrandom`) + Drive API token exchange (`reqwest` + `rustls`) + live D1 publishing in `gallery-desktop`
 - [x] Add local recent galleries persistence (`%APPDATA%\GalleryCraft\recent.json`) and local `gallery.json` save in `gallery-desktop`
 - [x] Add EXIF `rotation` swap (portrait photos) and `lh3.googleusercontent.com` direct thumbnails in Rust `gallery-providers`
+- [x] Overhaul `gallery-desktop` UI & full feature parity with web Studio (left sidebar navigation, 6 cover/hero layout presets + live cover preview, folder search & `PÚBLICA`/`PRIVADA` badge + 1-click make-public, photo thumbnail previews + **Actualizar fotos** sync, duplicate-folder unlock modal, and EN/ES language toggle)
 
 ## Phase 4 — Cloudflare D1, Offline PWA & R2 / S3
 

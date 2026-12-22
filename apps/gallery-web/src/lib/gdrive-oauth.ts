@@ -167,7 +167,7 @@ export async function requestDriveAccessToken(clientId: string): Promise<string>
 
 export async function listDriveFoldersWithToken(accessToken: string, maxFolders = 200): Promise<DriveFolderSummary[]> {
   const query = "mimeType='application/vnd.google-apps.folder' and trashed=false";
-  const fields = 'nextPageToken,files(id,name,modifiedTime,permissions(type,role))';
+  const fields = 'nextPageToken,files(id,name,modifiedTime,permissionIds,permissions(id,type,role))';
   const collected: DriveFolderSummary[] = [];
   let pageToken = '';
 
@@ -188,13 +188,18 @@ export async function listDriveFoldersWithToken(accessToken: string, maxFolders 
         id?: string;
         name?: string;
         modifiedTime?: string;
-        permissions?: Array<{ type?: string; role?: string }>;
+        permissionIds?: string[];
+        permissions?: Array<{ id?: string; type?: string; role?: string }>;
       }>;
     };
 
     for (const f of data.files ?? []) {
       if (!f.id || !f.name) continue;
-      const isPublic = (f.permissions ?? []).some((p) => p.type === 'anyone' && (p.role === 'reader' || p.role === 'writer' || p.role === 'commenter'));
+      const isPublic =
+        (f.permissionIds ?? []).includes('anyoneWithLink') ||
+        (f.permissions ?? []).some(
+          (p) => p.type === 'anyone' || p.id === 'anyoneWithLink'
+        );
       collected.push({
         id: f.id,
         name: f.name,
@@ -244,4 +249,49 @@ export async function listDriveFolderImagesWithToken(accessToken: string, folder
   }
   const data: unknown = await resp.json();
   return parseDriveFolderFiles(data);
+}
+
+export type DriveFolderStatus = 'ok' | 'private' | 'deleted' | 'error';
+
+/**
+ * Checks whether a Drive folder still exists (not trashed/404) and is publicly readable (`anyone`).
+ */
+export async function checkDriveFolderStatus(accessToken: string, folderId: string): Promise<DriveFolderStatus> {
+  const fields = 'id,trashed,permissionIds,permissions(id,type,role)';
+  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=${encodeURIComponent(fields)}`;
+  const resp = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (resp.status === 404) return 'deleted';
+  if (resp.status === 401) {
+    clearDriveSession();
+    return 'error';
+  }
+  if (!resp.ok) return 'error';
+  const data = (await resp.json()) as {
+    trashed?: boolean;
+    permissionIds?: string[];
+    permissions?: Array<{ id?: string; type?: string; role?: string }>;
+  };
+  if (data.trashed) return 'deleted';
+  if (
+    (data.permissionIds ?? []).includes('anyoneWithLink') ||
+    (data.permissions ?? []).some((p) => p.type === 'anyone' || p.id === 'anyoneWithLink')
+  ) {
+    return 'ok';
+  }
+
+  // Fallback to live /permissions endpoint in case files.get omits permissions list
+  const permResp = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}/permissions?fields=permissions(id,type,role)`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (permResp.ok) {
+    const permData = (await permResp.json()) as {
+      permissions?: Array<{ id?: string; type?: string; role?: string }>;
+    };
+    const isPublic = (permData.permissions ?? []).some((p) => p.type === 'anyone' || p.id === 'anyoneWithLink');
+    if (isPublic) return 'ok';
+  }
+  return 'private';
 }

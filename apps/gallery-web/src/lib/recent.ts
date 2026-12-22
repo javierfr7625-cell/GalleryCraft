@@ -4,6 +4,8 @@ export interface RecentGalleryEntry {
   date: string;
   url: string;
   photoCount: number;
+  driveFolderId?: string;
+  coverUrl?: string;
   updatedAt: string;
 }
 

@@ -4,6 +4,7 @@ dist/
 .astro/
 .wrangler/
 target/
+releases/
 
 # Secrets & local environment
 .env

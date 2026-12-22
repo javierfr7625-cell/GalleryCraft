@@ -16,6 +16,8 @@ interface DriveImageProps {
   preserveNaturalAspect?: boolean;
   preferredSize?: number;
   onDoubleClick?: () => void;
+  onImageLoad?: () => void;
+  onImageFail?: () => void;
 }
 
 /**
@@ -38,6 +40,8 @@ export function DriveImage({
   preserveNaturalAspect = false,
   preferredSize = 1200,
   onDoubleClick,
+  onImageLoad,
+  onImageFail,
 }: DriveImageProps) {
   const candidates = useMemo(() => buildThumbFallbackChain(src, photoId, preferredSize), [src, photoId, preferredSize]);
   const [attempt, setAttempt] = useState(0);
@@ -66,6 +70,7 @@ export function DriveImage({
       }, delayMs);
     } else {
       setFailed(true);
+      onImageFail?.();
     }
   };
 
@@ -97,6 +102,7 @@ export function DriveImage({
   }
 
   const handleLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    onImageLoad?.();
     if (!preserveNaturalAspect) return;
     const img = event.currentTarget;
     if (img.naturalWidth > 0 && img.naturalHeight > 0) {

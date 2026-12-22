@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Camera, FolderOpen, LayoutGrid, Link2, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Camera, Download, FolderOpen, LayoutGrid, Link2, Search, Sparkles } from 'lucide-react';
 import { useLang } from '../lib/i18n';
 import { extractGallerySlug } from '../lib/providers';
 import { TopBar } from './TopBar';
@@ -7,7 +7,6 @@ import { TopBar } from './TopBar';
 interface LandingHomeProps {
   loadError: string | null;
   onOpenByQuery: (value: string) => void;
-  onOpenSourceModal: () => void;
 }
 
 /**
@@ -76,7 +75,7 @@ function TesseractBackdrop() {
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_45%_at_50%_50%,rgba(45,129,255,0.16)_0%,rgba(139,92,246,0.08)_38%,transparent_72%)]" />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_12%_22%,rgba(45,129,255,0.11)_0%,transparent_40%),radial-gradient(circle_at_88%_76%,rgba(56,189,248,0.10)_0%,transparent_40%),radial-gradient(circle_at_86%_20%,rgba(139,92,246,0.09)_0%,transparent_36%)]" />
 
-      <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" className="h-full w-full">
+      <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" className="hidden h-full w-full md:block">
         <defs>
           <linearGradient id="gc-beam-blue" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#2d81ff" stopOpacity="0.85" />
@@ -127,6 +126,78 @@ function TesseractBackdrop() {
         ))}
       </svg>
 
+      {/* Portrait-tuned Interstellar tesseract for mobile viewports */}
+      <svg viewBox="0 0 600 900" preserveAspectRatio="xMidYMid slice" className="h-full w-full md:hidden">
+        <defs>
+          <linearGradient id="gc-mob-blue" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#2d81ff" stopOpacity="0.82" />
+            <stop offset="50%" stopColor="#74aaff" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.82" />
+          </linearGradient>
+        </defs>
+
+        <g opacity="0.32">
+          {[
+            [0, 0],
+            [150, 0],
+            [300, 0],
+            [450, 0],
+            [600, 0],
+            [600, 225],
+            [600, 450],
+            [600, 675],
+            [600, 900],
+            [450, 900],
+            [300, 900],
+            [150, 900],
+            [0, 900],
+            [0, 675],
+            [0, 450],
+            [0, 225],
+          ].map(([x, y], idx) => (
+            <line
+              key={idx}
+              x1={x}
+              y1={y}
+              x2={300}
+              y2={450}
+              stroke={idx % 4 === 0 ? 'rgba(116,170,255,0.58)' : 'var(--line-strong)'}
+              strokeWidth={idx % 4 === 0 ? 1.1 : 0.75}
+            />
+          ))}
+        </g>
+
+        <g className="gc-tesseract-layer">
+          <polygon points="18,36 120,120 120,280 18,220" fill="rgba(45,129,255,0.09)" stroke="rgba(89,167,255,0.48)" strokeWidth="1" />
+          <polygon points="582,36 480,120 480,280 582,220" fill="rgba(139,92,246,0.07)" stroke="rgba(167,139,250,0.40)" strokeWidth="1" />
+          <polygon points="18,680 120,620 120,780 18,864" fill="rgba(245,158,11,0.06)" stroke="rgba(251,191,36,0.34)" strokeWidth="1" />
+          <polygon points="582,680 480,620 480,780 582,864" fill="rgba(45,129,255,0.10)" stroke="rgba(89,167,255,0.52)" strokeWidth="1" />
+          <polygon points="145,14 455,14 410,115 190,115" fill="rgba(45,129,255,0.05)" stroke="rgba(89,167,255,0.28)" strokeWidth="1" />
+          <polygon points="145,886 455,886 410,785 190,785" fill="rgba(56,189,248,0.06)" stroke="rgba(56,189,248,0.32)" strokeWidth="1" />
+        </g>
+
+        {[
+          { w: 560, h: 840, o: 0.36, stroke: 'url(#gc-mob-blue)', delay: '0s' },
+          { w: 430, h: 645, o: 0.30, stroke: 'var(--line-strong)', delay: '1.0s' },
+          { w: 310, h: 465, o: 0.34, stroke: 'url(#gc-mob-blue)', delay: '2.0s' },
+          { w: 204, h: 306, o: 0.24, stroke: 'var(--line)', delay: '3.0s' },
+        ].map((d, idx) => (
+          <rect
+            key={idx}
+            x={300 - d.w / 2}
+            y={450 - d.h / 2}
+            width={d.w}
+            height={d.h}
+            fill="none"
+            stroke={d.stroke}
+            strokeWidth={idx === 2 ? 1.2 : 1}
+            opacity={d.o}
+            className="gc-tunnel-frame"
+            style={{ animationDelay: d.delay }}
+          />
+        ))}
+      </svg>
+
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_42%_38%_at_center,var(--bg)_26%,transparent_100%)] opacity-85" />
     </div>
   );
@@ -135,7 +206,6 @@ function TesseractBackdrop() {
 export function LandingHome({
   loadError,
   onOpenByQuery,
-  onOpenSourceModal,
 }: LandingHomeProps) {
   const [lang] = useLang();
   const isEs = lang === 'es';
@@ -170,8 +240,8 @@ export function LandingHome({
   };
 
   return (
-    <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)]">
-      <TopBar activeRoute="gallery" onOpenSource={onOpenSourceModal} />
+    <div className="min-h-svh bg-[var(--bg)] text-[var(--ink)]">
+      <TopBar activeRoute="gallery" />
 
       {loadError ? (
         <div
@@ -186,7 +256,7 @@ export function LandingHome({
         {/* Full-viewport Interstellar-style brutalist tesseract hero */}
         <section
           id="inicio"
-          className="relative flex min-h-[calc(100dvh-var(--topbar-h))] w-full flex-col items-center justify-center overflow-hidden border-b border-[var(--line)] bg-[var(--bg)] px-4 py-14 text-center sm:px-6"
+          className="relative flex min-h-[calc(100svh-var(--topbar-h))] w-full flex-col items-center justify-center overflow-hidden border-b border-[var(--line)] bg-[var(--bg)] px-4 py-12 text-center sm:px-6 sm:py-14"
         >
           <TesseractBackdrop />
 
@@ -219,6 +289,14 @@ export function LandingHome({
               >
                 <LayoutGrid size={13} aria-hidden="true" />
                 {isEs ? 'Ver ejemplo' : 'View Example'}
+              </a>
+              <a
+                href="/downloads/GalleryCraft-Desktop-win-x64.zip"
+                download
+                className="hud-label flex h-[40px] items-center gap-2 rounded-[3px] border border-[var(--accent)]/50 bg-[var(--wash-selected)] px-4 text-[10px] text-[var(--accent-ink)] no-underline backdrop-blur-sm transition-colors hover:border-[var(--accent)]"
+              >
+                <Download size={13} aria-hidden="true" />
+                {isEs ? 'Desktop (Win)' : 'Desktop (Win)'}
               </a>
             </div>
 

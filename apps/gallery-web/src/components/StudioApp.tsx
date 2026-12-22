@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Eye,
   FolderOpen,
   Images,
   KeyRound,
@@ -19,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  checkDriveFolderStatus,
   clearDriveSession,
   getGoogleWebClientId,
   listDriveFolderImagesWithToken,
@@ -26,6 +28,7 @@ import {
   loadSavedDriveSession,
   makeDriveFolderPublic,
   requestDriveAccessToken,
+  saveDriveSession,
   type DriveFolderSummary,
 } from '../lib/gdrive-oauth';
 import {
@@ -34,6 +37,7 @@ import {
   deleteGallery,
   extractDriveId,
   extractGallerySlug,
+  fetchGalleryBySlug,
   fetchPublicDriveFolderPhotos,
   findGalleryByDriveFolder,
   GDRIVE_API_KEY_STORAGE,
@@ -54,12 +58,39 @@ import { useLang } from '../lib/i18n';
 import { buildWhatsAppGalleryMessage, buildWhatsAppLink } from '../lib/share';
 import type { GalleryManifest, GalleryPhoto, HeroLayout } from '../lib/types';
 import { DriveImage } from './DriveImage';
+import { GalleryHero } from './GalleryHero';
+import { GalleryTile } from './GalleryTile';
 import { HeroLayoutPicker } from './HeroLayoutPicker';
 import { SourcePicker, type SourceId } from './SourcePicker';
 import { TopBar } from './TopBar';
 import { UnlockDialog } from './UnlockDialog';
 
 type StudioTab = 'media' | 'design' | 'publish';
+type GalleryHealthStatus = 'checking' | 'ok' | 'private' | 'deleted' | 'unreachable';
+
+const PUBLIC_WEB_ORIGIN = 'https://gallerycraft.pages.dev';
+
+function toPublicGalleryUrl(url: string, desktop: boolean): string {
+  if (!desktop) return url;
+  return url.replace(/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i, PUBLIC_WEB_ORIGIN);
+}
+
+function checkImageReachable(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    const timer = window.setTimeout(() => resolve(false), 8000);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(true);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(false);
+    };
+    img.src = url;
+  });
+}
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -114,19 +145,54 @@ export function StudioApp() {
   const [existingDialogLoading, setExistingDialogLoading] = useState(false);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+  const [desktopView, setDesktopView] = useState<'home' | 'editor'>('editor');
+  const [vaultPasswords, setVaultPasswords] = useState<Record<string, string>>({});
   const [recentGalleries, setRecentGalleries] = useState<RecentGalleryEntry[]>([]);
+  const [coverUrlMap, setCoverUrlMap] = useState<Record<string, string>>({});
+  const [healthMap, setHealthMap] = useState<Record<string, GalleryHealthStatus>>({});
+  const [checkingLinks, setCheckingLinks] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<StudioTab>('media');
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
+    const desktop = window.location.search.includes('desktop=1');
+    setIsDesktop(desktop);
+    if (desktop) {
+      setDesktopView('home');
+    }
+
     try {
       const saved = window.localStorage.getItem(GDRIVE_API_KEY_STORAGE);
       if (saved) setDriveApiKey(saved);
     } catch {
       // ignore storage errors
     }
-    setRecentGalleries(loadRecentGalleries());
+
+    if (desktop) {
+      fetch('/local/vault')
+        .then((res) => (res.ok ? res.json() : []))
+        .then((rows: Array<RecentGalleryEntry & { editPassword?: string }>) => {
+          if (Array.isArray(rows) && rows.length > 0) {
+            setRecentGalleries(rows);
+            const pwds: Record<string, string> = {};
+            for (const row of rows) {
+              if (row.editPassword) pwds[row.slug] = row.editPassword;
+            }
+            setVaultPasswords(pwds);
+            saveRecentGalleries(rows);
+          } else {
+            setRecentGalleries(loadRecentGalleries());
+          }
+        })
+        .catch(() => {
+          setRecentGalleries(loadRecentGalleries());
+        });
+    } else {
+      setRecentGalleries(loadRecentGalleries());
+    }
 
     const savedToken = loadSavedDriveSession();
     if (savedToken) {
@@ -142,7 +208,61 @@ export function StudioApp() {
     }
   }, []);
 
-  const recordRecent = (slug: string, url: string, nextTitle: string, nextDate: string, photoCount: number) => {
+  // Hydrate missing coverUrl thumbnails for Desktop Home cards from D1 once
+  useEffect(() => {
+    if (!isDesktop || recentGalleries.length === 0) return;
+    const missing = recentGalleries.filter((g) => !g.coverUrl && !coverUrlMap[g.slug]);
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      for (const item of missing) {
+        if (cancelled) return;
+        try {
+          const { manifest: remote } = await fetchGalleryBySlug(item.slug);
+          const all = remote.sections?.flatMap((s) => s.photos) ?? [];
+          const cover = all.find((p) => p.id === remote.cover_id) ?? all[0];
+          if (cover?.thumb_url && !cancelled) {
+            setCoverUrlMap((prev) => ({ ...prev, [item.slug]: cover.thumb_url }));
+            fetch('/local/vault', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ...item,
+                coverUrl: cover.thumb_url,
+              }),
+            }).catch(() => {});
+          }
+        } catch {
+          // ignore offline/missing galleries
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isDesktop, recentGalleries, coverUrlMap]);
+
+  const recordRecent = (
+    slug: string,
+    url: string,
+    nextTitle: string,
+    nextDate: string,
+    photoCount: number,
+    savedPassword?: string,
+    folderId?: string | null,
+    coverThumbUrl?: string | null
+  ) => {
+    const nowIso = new Date().toISOString();
+    const resolvedCover =
+      coverThumbUrl ||
+      photos.find((p) => p.id === (coverId || photos[0]?.id))?.thumb_url ||
+      photos[0]?.thumb_url ||
+      coverUrlMap[slug];
+    if (resolvedCover) {
+      setCoverUrlMap((prev) => ({ ...prev, [slug]: resolvedCover }));
+    }
     setRecentGalleries((prev) => {
       const updated = upsertRecentGallery(prev, {
         slug,
@@ -150,11 +270,35 @@ export function StudioApp() {
         date: nextDate,
         url,
         photoCount,
-        updatedAt: new Date().toISOString(),
+        driveFolderId: folderId ?? driveFolderId ?? undefined,
+        coverUrl: resolvedCover,
+        updatedAt: nowIso,
       });
       saveRecentGalleries(updated);
       return updated;
     });
+
+    if (savedPassword) {
+      setVaultPasswords((prev) => ({ ...prev, [slug]: savedPassword }));
+    }
+
+    if (isDesktop) {
+      fetch('/local/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug,
+          title: nextTitle,
+          date: nextDate,
+          url,
+          photoCount,
+          driveFolderId: folderId ?? driveFolderId ?? undefined,
+          coverUrl: resolvedCover,
+          editPassword: savedPassword ?? vaultPasswords[slug],
+          updatedAt: nowIso,
+        }),
+      }).catch(() => {});
+    }
   };
 
   const forgetRecent = (slug: string) => {
@@ -163,6 +307,118 @@ export function StudioApp() {
       saveRecentGalleries(updated);
       return updated;
     });
+    if (isDesktop) {
+      fetch(`/local/vault?slug=${encodeURIComponent(slug)}`, { method: 'DELETE' }).catch(() => {});
+    }
+  };
+
+  const handleCheckGalleryLinks = async () => {
+    if (recentGalleries.length === 0 || checkingLinks) return;
+    setCheckingLinks(true);
+    let removedDb = 0;
+    let brokenCount = 0;
+
+    try {
+      for (const item of recentGalleries) {
+        setHealthMap((prev) => ({ ...prev, [item.slug]: 'checking' }));
+        try {
+          const { manifest: manifestData } = await fetchGalleryBySlug(item.slug);
+          const folderId = item.driveFolderId;
+
+          if (driveToken && folderId) {
+            const status = await checkDriveFolderStatus(driveToken, folderId);
+            if (status === 'deleted' || status === 'private') {
+              brokenCount += 1;
+              setHealthMap((prev) => ({ ...prev, [item.slug]: status }));
+            } else {
+              setHealthMap((prev) => ({ ...prev, [item.slug]: 'ok' }));
+            }
+          } else {
+            const firstPhoto = manifestData.sections?.[0]?.photos?.[0];
+            const cover =
+              manifestData.sections?.flatMap((s) => s.photos).find((p) => p.id === manifestData.cover_id) ??
+              firstPhoto;
+            if (cover?.thumb_url) {
+              const ok = await checkImageReachable(cover.thumb_url);
+              if (!ok) brokenCount += 1;
+              setHealthMap((prev) => ({ ...prev, [item.slug]: ok ? 'ok' : 'unreachable' }));
+            } else {
+              setHealthMap((prev) => ({ ...prev, [item.slug]: 'unreachable' }));
+              brokenCount += 1;
+            }
+          }
+        } catch {
+          // 404 in D1 -> already deleted remotely, remove dead entry from local vault
+          forgetRecent(item.slug);
+          removedDb += 1;
+        }
+      }
+
+      notify(
+        isEs
+          ? `Comprobación lista${removedDb > 0 ? ` · ${removedDb} ya borradas` : ''}${brokenCount > 0 ? ` · ${brokenCount} con error` : ''}`
+          : `Check complete${removedDb > 0 ? ` · ${removedDb} missing removed` : ''}${brokenCount > 0 ? ` · ${brokenCount} broken` : ''}`
+      );
+    } finally {
+      setCheckingLinks(false);
+    }
+  };
+
+  const handleDeleteFromHome = async (item: RecentGalleryEntry) => {
+    const pw = vaultPasswords[item.slug];
+    if (pw) {
+      setBusy(true);
+      try {
+        await deleteGallery(item.slug, pw);
+      } catch {
+        // Ignore if already absent in D1; still clean local vault
+      } finally {
+        setBusy(false);
+      }
+    }
+    forgetRecent(item.slug);
+    notify(isEs ? `Galería /g/${item.slug} eliminada` : `Deleted /g/${item.slug}`);
+  };
+
+  const handleCleanBrokenFromHome = async () => {
+    const broken = recentGalleries.filter((item) => {
+      const st = healthMap[item.slug];
+      return (st === 'deleted' || st === 'unreachable') && Boolean(vaultPasswords[item.slug]);
+    });
+    if (broken.length === 0) return;
+    setBusy(true);
+    try {
+      for (const item of broken) {
+        const pw = vaultPasswords[item.slug];
+        if (pw) {
+          try {
+            await deleteGallery(item.slug, pw);
+          } catch {
+            // ignore if already gone
+          }
+        }
+        forgetRecent(item.slug);
+      }
+      notify(isEs ? `${broken.length} galerías rotas eliminadas` : `${broken.length} broken galleries deleted`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMakePublicFromHome = async (item: RecentGalleryEntry) => {
+    if (!driveToken || !item.driveFolderId) return;
+    setBusy(true);
+    try {
+      await makeDriveFolderPublic(driveToken, item.driveFolderId);
+      setHealthMap((prev) => ({ ...prev, [item.slug]: 'ok' }));
+      setDriveFolders((prev) => prev.map((f) => (f.id === item.driveFolderId ? { ...f, isPublic: true } : f)));
+      if (driveFolderId === item.driveFolderId) setSelectedFolderIsPublic(true);
+      notify(isEs ? 'Carpeta puesta en pública' : 'Folder set to public');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not update folder permissions');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const notify = (msg: string) => {
@@ -228,12 +484,54 @@ export function StudioApp() {
       setShowUnlock(false);
       setPublishError(null);
       setConfirmDelete(false);
-      recordRecent(unlocked.slug, unlocked.url, unlocked.manifest.title, unlocked.manifest.date, loadedPhotos.length);
+      recordRecent(unlocked.slug, unlocked.url, unlocked.manifest.title, unlocked.manifest.date, loadedPhotos.length, unlockPassword);
       notify(`Galería "/g/${unlocked.slug}" abierta para editar`);
     } catch (err) {
       setUnlockError(err instanceof Error ? err.message : 'No se pudo desbloquear la galería.');
     } finally {
       setUnlocking(false);
+    }
+  };
+
+  const handleQuickEdit = async (slug: string, folderIdHint?: string) => {
+    const savedPwd = vaultPasswords[slug];
+    if (!savedPwd) {
+      setShowUnlock(true);
+      setUnlockInput(slug);
+      setUnlockPassword('');
+      setUnlockError(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const unlocked = await unlockGallery(slug, savedPwd);
+      const loadedPhotos = unlocked.manifest.sections.flatMap((sec) => sec.photos);
+      setTitle(unlocked.manifest.title);
+      setDate(unlocked.manifest.date);
+      setPhotographer(unlocked.manifest.photographer ?? '');
+      setPhotos(loadedPhotos);
+      setCoverId(unlocked.manifest.cover_id);
+      setHeroLayout(resolveHeroLayout(unlocked.manifest.hero_layout));
+      if (folderIdHint) setDriveFolderId(folderIdHint);
+      setEditingSlug(unlocked.slug);
+      setEditPassword(savedPwd);
+      setPublishedUrl(unlocked.url);
+      setShowUnlock(false);
+      setPublishError(null);
+      setConfirmDelete(false);
+      setDesktopView('editor');
+      setActiveTab('media');
+      recordRecent(unlocked.slug, unlocked.url, unlocked.manifest.title, unlocked.manifest.date, loadedPhotos.length, savedPwd, folderIdHint);
+      notify(isEs ? `Edición rápida: /g/${unlocked.slug}` : `Quick Edit: /g/${unlocked.slug}`);
+    } catch {
+      setShowUnlock(true);
+      setUnlockInput(slug);
+      setUnlockPassword('');
+      setUnlockError(isEs ? 'La contraseña guardada cambió. Introdúcela de nuevo.' : 'Saved password changed. Please enter it again.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -261,9 +559,10 @@ export function StudioApp() {
       setPublishedUrl(unlocked.url);
       setExistingDialog(null);
       setShowUnlock(false);
+      setDesktopView('editor');
       setPublishError(null);
       setConfirmDelete(false);
-      recordRecent(unlocked.slug, unlocked.url, unlocked.manifest.title, unlocked.manifest.date, loadedPhotos.length);
+      recordRecent(unlocked.slug, unlocked.url, unlocked.manifest.title, unlocked.manifest.date, loadedPhotos.length, password, existingDialog.folderId);
       notify(`Galería "/g/${unlocked.slug}" abierta para editar`);
     } catch (err) {
       setExistingDialogError(err instanceof Error ? err.message : 'Contraseña incorrecta.');
@@ -272,12 +571,33 @@ export function StudioApp() {
     }
   };
 
+  const handleStartNewGallery = () => {
+    setTitle(isEs ? 'Mi Galería' : 'My Gallery');
+    setDate(todayIso());
+    setPhotographer('');
+    setPhotos([]);
+    setCoverId('');
+    setHeroLayout(DEFAULT_HERO_LAYOUT);
+    setEditingSlug(null);
+    setEditPassword('');
+    setCustomSlug('');
+    setDriveFolderId(null);
+    setPublishedUrl(null);
+    setPublishError(null);
+    setConfirmDelete(false);
+    setActiveTab('media');
+    setDesktopView('editor');
+  };
+
   const handleExitEdit = () => {
     setEditingSlug(null);
     setEditPassword('');
     setDriveFolderId(null);
     setConfirmDelete(false);
     setPublishError(null);
+    if (isDesktop) {
+      setDesktopView('home');
+    }
   };
 
   const handlePublishOrSave = async () => {
@@ -296,13 +616,13 @@ export function StudioApp() {
       if (editingSlug) {
         const result = await updateGallery(editingSlug, manifest, editPassword);
         setPublishedUrl(result.url);
-        recordRecent(result.slug, result.url, manifest.title, manifest.date, photos.length);
+        recordRecent(result.slug, result.url, manifest.title, manifest.date, photos.length, editPassword, driveFolderId);
         notify(`Cambios guardados en /g/${result.slug}`);
       } else {
         const result = await publishGallery(manifest, editPassword, customSlug, driveFolderId);
         setEditingSlug(result.slug);
         setPublishedUrl(result.url);
-        recordRecent(result.slug, result.url, manifest.title, manifest.date, photos.length);
+        recordRecent(result.slug, result.url, manifest.title, manifest.date, photos.length, editPassword, driveFolderId);
         notify(`Publicada: /g/${result.slug}`);
       }
     } catch (err) {
@@ -339,30 +659,62 @@ export function StudioApp() {
   };
 
   const handleConnectGoogleDrive = async () => {
-    const clientId = getGoogleWebClientId();
-    if (!clientId) {
-      setDriveHint({
-        kind: 'warn',
-        text: 'Falta PUBLIC_GDRIVE_WEB_CLIENT_ID en la configuración de la web. Puedes usar "Pegar enlace de carpeta" mientras tanto.',
-      });
-      return;
-    }
     setDriveConnecting(true);
-    setDriveHint({ kind: 'info', text: 'Abriendo inicio de sesión de Google Drive...' });
+    setDriveHint({
+      kind: 'info',
+      text: isDesktop
+        ? isEs
+          ? 'Abriendo Google en tu navegador...'
+          : 'Opening Google sign-in in your browser...'
+        : isEs
+          ? 'Abriendo inicio de sesión de Google Drive...'
+          : 'Opening Google Drive sign-in...',
+    });
+
     try {
-      const token = await requestDriveAccessToken(clientId);
+      let token: string;
+      if (isDesktop) {
+        const resp = await fetch('/local/oauth/start', { method: 'POST' });
+        const data = (await resp.json().catch(() => null)) as {
+          accessToken?: string;
+          expiresIn?: number;
+          error?: string;
+        } | null;
+        if (!resp.ok || !data?.accessToken) {
+          throw new Error(data?.error || 'Could not sign in with Google Drive.');
+        }
+        token = data.accessToken;
+        saveDriveSession(token, data.expiresIn ?? 3500);
+      } else {
+        const clientId = getGoogleWebClientId();
+        if (!clientId) {
+          setDriveHint({
+            kind: 'warn',
+            text: 'Falta PUBLIC_GDRIVE_WEB_CLIENT_ID en la configuración de la web. Puedes usar "Pegar enlace de carpeta" mientras tanto.',
+          });
+          return;
+        }
+        token = await requestDriveAccessToken(clientId);
+      }
+
       setDriveToken(token);
       const folders = await listDriveFoldersWithToken(token);
       setDriveFolders(folders);
+      if (isDesktop && desktopView === 'home') {
+        setDesktopView('editor');
+        setActiveTab('media');
+      }
       setDriveHint({
         kind: 'info',
-        text: `${folders.length} carpetas cargadas. Haz clic en una para importar sus fotos.`,
+        text: isEs
+          ? `${folders.length} carpetas cargadas. Haz clic en una para importar sus fotos.`
+          : `${folders.length} folders loaded. Click one to import its photos.`,
       });
-      notify('Google Drive conectado');
+      notify(isEs ? 'Google Drive conectado' : 'Google Drive connected');
     } catch (err) {
       setDriveHint({
         kind: 'error',
-        text: err instanceof Error ? err.message : 'No se pudo conectar con Google Drive.',
+        text: err instanceof Error ? err.message : 'Could not connect Google Drive.',
       });
     } finally {
       setDriveConnecting(false);
@@ -375,6 +727,10 @@ export function StudioApp() {
     if (!editingSlug) {
       const existing = await findGalleryByDriveFolder(folder.id);
       if (existing.exists && existing.slug) {
+        if (isDesktop && vaultPasswords[existing.slug]) {
+          await handleQuickEdit(existing.slug, folder.id);
+          return;
+        }
         setExistingDialogError(null);
         setExistingDialog({
           slug: existing.slug,
@@ -591,7 +947,332 @@ export function StudioApp() {
 
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)]">
-      <TopBar activeRoute="studio" providerBadge={editingSlug ? (isEs ? 'EDITANDO' : 'EDITING') : 'DRIVE'} />
+      <TopBar activeRoute="studio" providerBadge={editingSlug ? (isEs ? 'EDITANDO' : 'EDITING') : undefined} />
+
+      {isDesktop && desktopView === 'home' ? (
+        <main className="mx-auto max-w-[1160px] space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+          <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--line)] pb-6">
+            <div>
+              <p className="hud-label text-[var(--accent-ink)]">
+                {isEs ? 'MENÚ PRINCIPAL · DESKTOP' : 'DESKTOP HOME · LOCAL VAULT'}
+              </p>
+              <h1 className="font-display mt-1.5 text-3xl text-[var(--ink-strong)] sm:text-4xl">
+                {isEs ? 'Tus galerías' : 'Your galleries'}
+              </h1>
+              <p className="mt-1.5 text-sm text-[var(--muted)]">
+                {isEs
+                  ? 'Edita en 1 clic con tus contraseñas guardadas o crea una galería nueva desde Google Drive.'
+                  : '1-click Quick Edit with your saved passwords, or create a new gallery from Google Drive.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {recentGalleries.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={checkingLinks || busy}
+                  onClick={() => void handleCheckGalleryLinks()}
+                  className="hud-label flex h-[38px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3.5 text-[10px] text-[var(--ink)] hover:border-[var(--line-strong)] disabled:opacity-50"
+                >
+                  <RefreshCw size={12} className={checkingLinks ? 'animate-spin' : ''} aria-hidden="true" />
+                  {checkingLinks
+                    ? isEs
+                      ? 'Comprobando...'
+                      : 'Checking...'
+                    : isEs
+                      ? 'Comprobar enlaces'
+                      : 'Check links'}
+                </button>
+              ) : null}
+
+              {recentGalleries.some(
+                (g) => (healthMap[g.slug] === 'deleted' || healthMap[g.slug] === 'unreachable') && vaultPasswords[g.slug]
+              ) ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleCleanBrokenFromHome()}
+                  className="hud-label flex h-[38px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--danger)]/60 bg-[var(--danger)]/15 px-3.5 text-[10px] text-[var(--danger)] hover:bg-[var(--danger)]/25 disabled:opacity-50"
+                >
+                  <Trash2 size={12} aria-hidden="true" />
+                  {isEs ? 'Limpiar rotas' : 'Clean broken'}
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                disabled={driveConnecting}
+                onClick={() => void handleConnectGoogleDrive()}
+                className="hud-label h-[38px] cursor-pointer rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3.5 text-[10px] text-[var(--ink)] hover:border-[var(--line-strong)] disabled:opacity-50"
+              >
+                {driveToken
+                  ? isEs
+                    ? 'Drive conectado'
+                    : 'Drive connected'
+                  : driveConnecting
+                    ? isEs
+                      ? 'Conectando...'
+                      : 'Connecting...'
+                    : isEs
+                      ? 'Conectar Drive'
+                      : 'Connect Drive'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowUnlock((v) => !v);
+                  setUnlockError(null);
+                }}
+                className={`hud-label flex h-[38px] cursor-pointer items-center gap-1.5 rounded-[3px] border px-3.5 text-[10px] transition-colors ${
+                  showUnlock
+                    ? 'border-[var(--accent)] bg-[var(--wash-selected)] text-[var(--accent-ink)]'
+                    : 'border-[var(--line-strong)] bg-[var(--controls)] text-[var(--ink-strong)] hover:bg-[var(--wash-hover)]'
+                }`}
+              >
+                <Pencil size={12} />
+                {isEs ? 'Importar existente' : 'Import existing'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleStartNewGallery}
+                className="hud-label flex h-[38px] cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[10px] text-[var(--invert-fg)] hover:opacity-90"
+              >
+                + {isEs ? 'Nueva galería' : 'New gallery'}
+              </button>
+            </div>
+          </header>
+
+          {driveHint ? (
+            <div
+              className={`rounded-[3px] border px-4 py-2.5 text-xs ${
+                driveHint.kind === 'error'
+                  ? 'border-[var(--danger)]/50 bg-[var(--danger)]/10 text-[var(--danger)]'
+                  : driveHint.kind === 'warn'
+                    ? 'border-[var(--warn)]/40 bg-[var(--warn)]/10 text-[var(--warn)]'
+                    : 'border-[var(--accent)]/40 bg-[var(--wash-selected)] text-[var(--ink-strong)]'
+              }`}
+            >
+              {driveHint.text}
+            </div>
+          ) : null}
+
+          {showUnlock ? (
+            <section className="border border-[var(--accent)]/50 bg-[var(--panel)] p-5 sm:p-6">
+              <div className="mb-3 flex items-center gap-2">
+                <Lock size={15} className="text-[var(--accent-ink)]" aria-hidden="true" />
+                <h2 className="font-display text-lg text-[var(--ink-strong)]">
+                  {isEs ? 'Importar o desbloquear galería' : 'Import or unlock existing gallery'}
+                </h2>
+              </div>
+              <p className="mb-4 text-xs text-[var(--muted)]">
+                {isEs
+                  ? 'Pega el enlace y la contraseña una sola vez: quedará guardada en tu PC para edición rápida.'
+                  : 'Paste the gallery link and password once — it will be saved on your PC for 1-click Quick Edit.'}
+              </p>
+
+              <form onSubmit={(e) => void handleUnlock(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                <input
+                  type="text"
+                  value={unlockInput}
+                  onChange={(e) => setUnlockInput(e.target.value)}
+                  placeholder={isEs ? 'https://gallerycraft.pages.dev/g/mi-boda o alias' : 'https://gallerycraft.pages.dev/g/my-wedding or slug'}
+                  className="rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-5"
+                />
+                <input
+                  type="password"
+                  value={unlockPassword}
+                  onChange={(e) => setUnlockPassword(e.target.value)}
+                  placeholder={isEs ? 'Contraseña de edición' : 'Edit password'}
+                  className="rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-4"
+                />
+                <button
+                  type="submit"
+                  disabled={unlocking}
+                  className="hud-label h-[40px] cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-4 text-[var(--invert-fg)] disabled:opacity-50 sm:col-span-3"
+                >
+                  {unlocking ? (isEs ? 'Abriendo...' : 'Opening...') : isEs ? 'Guardar y editar' : 'Save & open'}
+                </button>
+              </form>
+
+              {unlockError ? (
+                <p role="alert" className="mt-3 border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--danger)]">
+                  {unlockError}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {recentGalleries.length === 0 ? (
+            <section className="border border-[var(--line)] bg-[var(--panel)] p-10 text-center">
+              <p className="hud-label text-[var(--accent-ink)]">
+                {isEs ? 'Sin galerías guardadas todavía' : 'No saved galleries yet'}
+              </p>
+              <h2 className="font-display mt-2 text-2xl text-[var(--ink-strong)]">
+                {isEs ? 'Crea tu primera galería desde Drive' : 'Create your first gallery from Drive'}
+              </h2>
+              <p className="mx-auto mt-2 max-w-md text-sm text-[var(--muted)]">
+                {isEs
+                  ? 'Conecta tu cuenta de Google Drive, elige una carpeta y comparte un enlace corto sin cuentas para tus clientes.'
+                  : 'Connect your Google Drive account, pick a folder, and share a short link with zero client logins.'}
+              </p>
+              <button
+                type="button"
+                onClick={handleStartNewGallery}
+                className="hud-label mt-6 inline-flex h-[40px] cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-6 text-[10px] text-[var(--invert-fg)] hover:opacity-90"
+              >
+                {isEs ? 'Crear galería' : 'Create gallery'}
+                <ArrowRight size={13} aria-hidden="true" />
+              </button>
+            </section>
+          ) : (
+            <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {recentGalleries.map((item) => {
+                const hasSavedPassword = Boolean(vaultPasswords[item.slug]);
+                const health = healthMap[item.slug];
+                const coverSrc = item.coverUrl || coverUrlMap[item.slug];
+                return (
+                  <article
+                    key={item.slug}
+                    className={`flex flex-col justify-between overflow-hidden border bg-[var(--panel)] transition-colors ${
+                      health === 'deleted' || health === 'unreachable'
+                        ? 'border-[var(--danger)]/60'
+                        : health === 'private'
+                          ? 'border-[var(--warn)]/60'
+                          : 'border-[var(--line)] hover:border-[var(--line-strong)]'
+                    }`}
+                  >
+                    <div>
+                      <div className="aspect-[16/9] w-full overflow-hidden border-b border-[var(--line)] bg-[var(--sunken)]">
+                        {coverSrc ? (
+                          <DriveImage
+                            src={coverSrc}
+                            alt={item.title}
+                            preferredSize={800}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center">
+                            <Images size={22} className="text-[var(--faint)]" aria-hidden="true" />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="p-5 pb-4">
+                        <div className="flex items-start justify-between gap-2">
+                        <h2 className="truncate font-display text-lg text-[var(--ink-strong)]">{item.title}</h2>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {health === 'deleted' ? (
+                            <span className="hud-label rounded-[3px] border border-[var(--danger)]/50 bg-[var(--danger)]/15 px-1.5 py-0.5 text-[9px] text-[var(--danger)]">
+                              {isEs ? 'ELIMINADA' : 'DELETED'}
+                            </span>
+                          ) : health === 'private' ? (
+                            <span className="hud-label rounded-[3px] border border-[var(--warn)]/50 bg-[var(--warn)]/15 px-1.5 py-0.5 text-[9px] text-[var(--warn)]">
+                              {isEs ? 'PRIVADA' : 'PRIVATE'}
+                            </span>
+                          ) : health === 'unreachable' ? (
+                            <span className="hud-label rounded-[3px] border border-[var(--danger)]/50 bg-[var(--danger)]/15 px-1.5 py-0.5 text-[9px] text-[var(--danger)]">
+                              {isEs ? 'ROTA' : 'BROKEN'}
+                            </span>
+                          ) : health === 'ok' ? (
+                            <span className="hud-label rounded-[3px] border border-[var(--ok)]/40 bg-[var(--ok)]/10 px-1.5 py-0.5 text-[9px] text-[var(--ok)]">
+                              OK
+                            </span>
+                          ) : null}
+                          {hasSavedPassword ? (
+                            <span className="hud-label rounded-[3px] border border-[var(--accent)]/40 bg-[var(--wash-selected)] px-1.5 py-0.5 text-[9px] text-[var(--accent-ink)]">
+                              {isEs ? 'CLAVE GUARDADA' : 'SAVED KEY'}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                      <p className="hud-label mt-1.5 truncate text-[10px] text-[var(--faint)]">
+                        /g/{item.slug} · {item.photoCount} {isEs ? 'fotos' : 'photos'} · {item.date}
+                      </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--line)] px-5 py-3">
+                      {health === 'private' && driveToken && item.driveFolderId ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleMakePublicFromHome(item)}
+                          className="hud-label flex h-[32px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[3px] border border-[var(--warn)] bg-[var(--warn)]/20 px-3 text-[10px] text-[var(--warn)] hover:bg-[var(--warn)]/30 disabled:opacity-50"
+                        >
+                          {isEs ? 'Hacer pública' : 'Make public'}
+                        </button>
+                      ) : (health === 'deleted' || health === 'unreachable') && hasSavedPassword ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDeleteFromHome(item)}
+                          className="hud-label flex h-[32px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[3px] border border-[var(--danger)]/60 bg-[var(--danger)]/15 px-3 text-[10px] text-[var(--danger)] hover:bg-[var(--danger)]/25 disabled:opacity-50"
+                        >
+                          <Trash2 size={11} aria-hidden="true" />
+                          {isEs ? 'Eliminar' : 'Delete'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleQuickEdit(item.slug)}
+                          className="hud-label flex h-[32px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[3px] border border-[var(--accent)] bg-[var(--accent)] px-3 text-[10px] text-white hover:opacity-95 disabled:opacity-50"
+                        >
+                          <Pencil size={11} aria-hidden="true" />
+                          {hasSavedPassword
+                            ? isEs
+                              ? 'Edición rápida'
+                              : 'Quick Edit'
+                            : isEs
+                              ? 'Editar'
+                              : 'Edit'}
+                        </button>
+                      )}
+
+                      <a
+                        href={toPublicGalleryUrl(item.url, isDesktop)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hud-label flex h-[32px] items-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2.5 text-[10px] text-[var(--ink)] no-underline hover:border-[var(--line-strong)]"
+                      >
+                        {isEs ? 'Ver' : 'Open'}
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard
+                            .writeText(toPublicGalleryUrl(item.url, isDesktop))
+                            .then(() => notify(isEs ? 'Enlace copiado' : 'Link copied'))
+                            .catch(() => {});
+                        }}
+                        aria-label={isEs ? 'Copiar enlace' : 'Copy link'}
+                        title={isEs ? 'Copiar enlace' : 'Copy link'}
+                        className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
+                      >
+                        <Copy size={12} aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => forgetRecent(item.slug)}
+                        aria-label={`${isEs ? 'Quitar' : 'Remove'} ${item.title}`}
+                        title={isEs ? 'Quitar de la lista (no borra la galería)' : 'Remove from list (keeps gallery online)'}
+                        className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[3px] border border-transparent text-[var(--faint)] hover:text-[var(--danger)]"
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+          )}
+        </main>
+      ) : (
+        <>
 
       {/* Mobile sticky section switcher */}
       <nav
@@ -635,6 +1316,19 @@ export function StudioApp() {
         {/* Desktop sticky left sidebar */}
         <aside className="hidden w-[256px] shrink-0 border-r border-[var(--line)] bg-[var(--panel)] lg:sticky lg:top-[56px] lg:flex lg:h-[calc(100dvh-56px)] lg:flex-col lg:justify-between">
           <div className="flex flex-col">
+            {isDesktop ? (
+              <div className="border-b border-[var(--line)] px-3 py-3">
+                <button
+                  type="button"
+                  onClick={() => setDesktopView('home')}
+                  className="hud-label flex h-[32px] w-full cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3 text-[10px] text-[var(--ink)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
+                >
+                  <ArrowLeft size={12} aria-hidden="true" />
+                  {isEs ? 'Menú principal' : 'Home / Galleries'}
+                </button>
+              </div>
+            ) : null}
+
             <div className="border-b border-[var(--line)] px-5 py-5">
               <p className="hud-label text-[10px] text-[var(--accent-ink)]">
                 {editingSlug ? `${isEs ? 'Editando' : 'Editing'} /g/${editingSlug}` : 'Studio'}
@@ -707,6 +1401,16 @@ export function StudioApp() {
           </div>
 
           <div className="space-y-2 border-t border-[var(--line)] p-4">
+            <button
+              type="button"
+              disabled={photos.length === 0}
+              onClick={() => setShowPreview(true)}
+              className="hud-label flex h-[36px] w-full cursor-pointer items-center justify-center gap-2 rounded-[3px] border border-[var(--accent)]/60 bg-[var(--wash-selected)] px-4 text-[10px] text-[var(--accent-ink)] hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Eye size={13} aria-hidden="true" />
+              {isEs ? 'Vista previa' : 'Live preview'}
+            </button>
+
             {activeTab !== 'publish' ? (
               <button
                 type="button"
@@ -863,65 +1567,82 @@ export function StudioApp() {
           </section>
         ) : null}
 
-        {/* Recent Galleries (stored locally in this browser — never stores passwords) */}
-        {activeTab === 'media' && recentGalleries.length > 0 && !editingSlug ? (
+        {/* Recent Galleries (web only — Desktop has its own Home dashboard) */}
+        {!isDesktop && activeTab === 'media' && recentGalleries.length > 0 && !editingSlug ? (
           <section className="border border-[var(--line)] bg-[var(--panel)] p-4 sm:p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
               <span className="hud-label text-[var(--ink-strong)]">
-                {isEs ? 'Galerías recientes' : 'Recent galleries'} ({recentGalleries.length})
+                {isDesktop
+                  ? isEs
+                    ? 'Mis galerías (Desktop)'
+                    : 'My Desktop Galleries'
+                  : isEs
+                    ? 'Galerías recientes'
+                    : 'Recent galleries'}{' '}
+                ({recentGalleries.length})
               </span>
               <span className="hud-label text-[10px] text-[var(--faint)]">
-                {isEs ? 'Guardadas solo en este navegador' : 'Stored locally in this browser'}
+                {isDesktop
+                  ? isEs
+                    ? 'Guardadas en tu PC · Edición rápida en 1 clic'
+                    : 'Saved on this PC · 1-click Quick Edit'
+                  : isEs
+                    ? 'Guardadas solo en este navegador'
+                    : 'Stored locally in this browser'}
               </span>
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {recentGalleries.map((item) => (
-                <div
-                  key={item.slug}
-                  className="flex items-center justify-between gap-3 border border-[var(--line)] bg-[var(--sunken)]/60 px-3 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-[var(--ink-strong)]">{item.title}</p>
-                    <p className="hud-label mt-0.5 truncate text-[10px] text-[var(--faint)]">
-                      /g/{item.slug} · {item.photoCount} {isEs ? 'fotos' : 'photos'} · {item.date}
-                    </p>
+              {recentGalleries.map((item) => {
+                const hasSavedPassword = Boolean(vaultPasswords[item.slug]);
+                return (
+                  <div
+                    key={item.slug}
+                    className="flex items-center justify-between gap-3 border border-[var(--line)] bg-[var(--sunken)]/60 px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-[var(--ink-strong)]">{item.title}</p>
+                      <p className="hud-label mt-0.5 truncate text-[10px] text-[var(--faint)]">
+                        /g/{item.slug} · {item.photoCount} {isEs ? 'fotos' : 'photos'} · {item.date}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`${isEs ? 'Ver' : 'View'} ${item.title}`}
+                        className="hud-label flex h-[28px] items-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2 text-[10px] text-[var(--ink)] no-underline hover:border-[var(--line-strong)]"
+                      >
+                        {isEs ? 'Ver' : 'View'}
+                      </a>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleQuickEdit(item.slug)}
+                        className="hud-label h-[28px] cursor-pointer rounded-[3px] border border-[var(--accent)]/50 bg-[var(--wash-selected)] px-2 text-[10px] text-[var(--accent-ink)] hover:border-[var(--accent)] disabled:opacity-50"
+                      >
+                        {hasSavedPassword
+                          ? isEs
+                            ? 'Edición rápida'
+                            : 'Quick Edit'
+                          : isEs
+                            ? 'Editar'
+                            : 'Edit'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => forgetRecent(item.slug)}
+                        aria-label={`${isEs ? 'Quitar' : 'Remove'} ${item.title}`}
+                        title={isEs ? 'Quitar de recientes (no borra la galería)' : 'Remove from recents (keeps gallery online)'}
+                        className="flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-[3px] border border-transparent text-[var(--faint)] hover:text-[var(--danger)]"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`${isEs ? 'Ver' : 'View'} ${item.title}`}
-                      className="hud-label flex h-[28px] items-center rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2 text-[10px] text-[var(--ink)] no-underline hover:border-[var(--line-strong)]"
-                    >
-                      {isEs ? 'Ver' : 'View'}
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowUnlock(true);
-                        setUnlockInput(item.slug);
-                        setUnlockPassword('');
-                        setUnlockError(null);
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="hud-label h-[28px] cursor-pointer rounded-[3px] border border-[var(--accent)]/50 bg-[var(--wash-selected)] px-2 text-[10px] text-[var(--accent-ink)] hover:border-[var(--accent)]"
-                    >
-                      {isEs ? 'Editar' : 'Edit'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => forgetRecent(item.slug)}
-                      aria-label={`${isEs ? 'Quitar' : 'Remove'} ${item.title}`}
-                      title={isEs ? 'Quitar de recientes (no borra la galería)' : 'Remove from recents (keeps gallery online)'}
-                      className="flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-[3px] border border-transparent text-[var(--faint)] hover:text-[var(--danger)]"
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         ) : null}
@@ -1502,10 +2223,14 @@ export function StudioApp() {
                     ? 'Enlace público para tu cliente (sin API Key ni contraseña)'
                     : 'Public client link (no API Key or password required)'}
                 </p>
-                <p className="break-all font-mono-ui text-sm text-[var(--ink-strong)]">{publishedUrl}</p>
+                <p className="break-all font-mono-ui text-sm text-[var(--ink-strong)]">
+                  {toPublicGalleryUrl(publishedUrl, isDesktop)}
+                </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <a
-                    href={publishedUrl}
+                    href={toPublicGalleryUrl(publishedUrl, isDesktop)}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="hud-label flex h-[36px] items-center gap-2 rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-4 text-[var(--ink-strong)] no-underline hover:bg-[var(--wash-hover)]"
                   >
                     <ExternalLink size={14} />
@@ -1513,7 +2238,12 @@ export function StudioApp() {
                   </a>
                   <button
                     type="button"
-                    onClick={copyShareUrl}
+                    onClick={() => {
+                      navigator.clipboard
+                        .writeText(toPublicGalleryUrl(publishedUrl, isDesktop))
+                        .then(() => notify(isEs ? 'Enlace copiado' : 'Link copied'))
+                        .catch(() => {});
+                    }}
                     className="hud-label flex h-[36px] cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-4 text-[var(--ink-strong)] hover:bg-[var(--wash-hover)]"
                   >
                     <Copy size={14} />
@@ -1522,7 +2252,7 @@ export function StudioApp() {
                   <button
                     type="button"
                     onClick={() => {
-                      const msg = buildWhatsAppGalleryMessage(manifest, publishedUrl);
+                      const msg = buildWhatsAppGalleryMessage(manifest, toPublicGalleryUrl(publishedUrl, isDesktop));
                       window.open(buildWhatsAppLink(msg), '_blank', 'noopener,noreferrer');
                     }}
                     className="hud-label flex h-[36px] cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--accent)] bg-[var(--accent)] px-4 text-white hover:opacity-95"
@@ -1580,6 +2310,63 @@ export function StudioApp() {
         ) : null}
       </main>
       </div>
+        </>
+      )}
+
+      {showPreview ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEs ? 'Vista previa de la galería' : 'Live gallery preview'}
+          className="fixed inset-0 z-50 overflow-y-auto bg-[var(--bg)] text-[var(--ink)]"
+        >
+          <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--panel)]/95 px-4 py-3 backdrop-blur-md sm:px-6">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="hud-label rounded-[3px] border border-[var(--accent)]/50 bg-[var(--wash-selected)] px-2 py-0.5 text-[9px] text-[var(--accent-ink)]">
+                {isEs ? 'VISTA PREVIA' : 'LIVE PREVIEW'}
+              </span>
+              <span className="truncate text-sm font-medium text-[var(--ink-strong)]">{manifest.title}</span>
+              <span className="hud-label hidden text-[10px] text-[var(--faint)] sm:inline">
+                {photos.length} {isEs ? 'fotos' : 'photos'} · {resolveHeroLayout(heroLayout)}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowPreview(false)}
+              className="hud-label flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-4 text-[10px] text-[var(--invert-fg)] hover:opacity-90"
+            >
+              <X size={13} aria-hidden="true" />
+              {isEs ? 'Volver al editor' : 'Back to editor'}
+            </button>
+          </div>
+
+          <GalleryHero
+            manifest={manifest}
+            coverPhoto={photos.find((p) => p.id === (coverId || photos[0]?.id)) ?? photos[0] ?? null}
+            photoCount={photos.length}
+            onViewGallery={() => {
+              document.getElementById('studio-preview-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+          />
+
+          <section id="studio-preview-grid" className="w-full px-1 py-1.5 pb-16 sm:px-1.5">
+            <div className="columns-2 gap-1 sm:gap-1.5 lg:columns-4">
+              {photos.map((photo) => (
+                <GalleryTile
+                  key={photo.id}
+                  photo={photo}
+                  isFavorite={false}
+                  variant="masonry"
+                  onOpen={() => {}}
+                  onToggleFavorite={() => {}}
+                  onDownload={() => {}}
+                />
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : null}
 
       <UnlockDialog
         open={existingDialog !== null}

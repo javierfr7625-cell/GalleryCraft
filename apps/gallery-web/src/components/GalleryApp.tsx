@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Archive,
   Check,
   Columns2,
   Download,
@@ -20,13 +21,13 @@ import {
   buildWhatsAppGalleryMessage,
   buildWhatsAppLink,
 } from '../lib/share';
+import { downloadPhotosAsZip, type ZipProgress } from '../lib/zip-download';
 import type { FlattenedPhoto, GalleryManifest } from '../lib/types';
 import { FavoritesBar } from './FavoritesBar';
 import { GalleryHero } from './GalleryHero';
 import { GalleryTile } from './GalleryTile';
 import { LandingHome } from './LandingHome';
 import { Lightbox } from './Lightbox';
-import { SourceModal } from './SourceModal';
 import { TopBar } from './TopBar';
 
 type LayoutMode = 'grid' | 'masonry';
@@ -49,11 +50,19 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [layout, setLayout] = useState<LayoutMode>('masonry');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-  const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [headerHidden, setHeaderHidden] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [zipping, setZipping] = useState(false);
+  const [zipProgress, setZipProgress] = useState<ZipProgress | null>(null);
+  const [loadedPhotosCount, setLoadedPhotosCount] = useState(0);
+  const [failedPhotosCount, setFailedPhotosCount] = useState(0);
 
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    setLoadedPhotosCount(0);
+    setFailedPhotosCount(0);
+  }, [manifest, sourceId]);
 
   const storageKey = useMemo(() => (manifest ? galleryKey(manifest, sourceId) : 'gallerycraft:favs:empty'), [manifest, sourceId]);
 
@@ -188,6 +197,12 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
 
   const allPhotos = useMemo(() => (manifest ? flattenPhotos(manifest) : []), [manifest]);
   const coverPhoto = useMemo(() => (manifest ? findCoverPhoto(manifest) : null), [manifest]);
+  const isDriveUnavailable =
+    !demoMode &&
+    manifest?.provider === 'gdrive' &&
+    allPhotos.length > 0 &&
+    loadedPhotosCount === 0 &&
+    failedPhotosCount >= Math.min(4, allPhotos.length);
 
   const visiblePhotos = useMemo(() => {
     return allPhotos.filter((photo) => {
@@ -235,6 +250,39 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
     showToast(`Iniciando descarga de ${selectedPhotos.length} archivos originales`);
   }, [selectedPhotos, triggerDownload, showToast]);
 
+  const handleDownloadAllZip = useCallback(async () => {
+    if (!manifest || allPhotos.length === 0 || zipping) return;
+    setZipping(true);
+    setZipProgress({ completed: 0, total: allPhotos.length });
+    try {
+      const result = await downloadPhotosAsZip(allPhotos, manifest.title, (progress) => {
+        setZipProgress(progress);
+      });
+      if (result.failed > 0) {
+        showToast(
+          isEs
+            ? `ZIP descargado (${result.downloaded} fotos, ${result.failed} omitidas)`
+            : `ZIP downloaded (${result.downloaded} photos, ${result.failed} skipped)`
+        );
+      } else {
+        showToast(
+          isEs
+            ? `ZIP listo (${result.downloaded} fotos)`
+            : `ZIP ready (${result.downloaded} photos)`
+        );
+      }
+    } catch {
+      showToast(
+        isEs
+          ? 'No se pudo generar el ZIP desde el navegador.'
+          : 'Could not generate ZIP in browser.'
+      );
+    } finally {
+      setZipping(false);
+      setZipProgress(null);
+    }
+  }, [manifest, allPhotos, zipping, isEs, showToast]);
+
   const handleShareGallery = useCallback(async () => {
     if (!manifest) return;
     const shareUrl = buildGalleryShareUrl(window.location.origin, sourceId);
@@ -268,30 +316,21 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
 
   if (!galleryActive || (!manifest && !loading)) {
     return (
-      <>
-        <LandingHome
-          loadError={loadError}
-          onOpenByQuery={(value) => {
-            loadRemoteById(value).catch(() => {
-              // Error shown inline on LandingHome
-            });
-          }}
-          onOpenSourceModal={() => setSourceModalOpen(true)}
-        />
-        <SourceModal
-          open={sourceModalOpen}
-          initialSourceId={sourceId}
-          onClose={() => setSourceModalOpen(false)}
-          onLoadRemote={loadRemoteById}
-        />
-      </>
+      <LandingHome
+        loadError={loadError}
+        onOpenByQuery={(value) => {
+          loadRemoteById(value).catch(() => {
+            // Error shown inline on LandingHome
+          });
+        }}
+      />
     );
   }
 
   if (!manifest) {
     return (
-      <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)]">
-        <TopBar activeRoute="gallery" onOpenSource={() => setSourceModalOpen(true)} />
+      <div className="min-h-svh bg-[var(--bg)] text-[var(--ink)]">
+        <TopBar activeRoute="gallery" />
         <main className="mx-auto max-w-[960px] px-4 py-16 text-center">
           <p className="hud-label text-[var(--accent-ink)]">
             {isEs ? 'Cargando galería...' : 'Loading gallery...'}
@@ -302,12 +341,11 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)]">
+    <div className="min-h-svh bg-[var(--bg)] text-[var(--ink)]">
       <TopBar
         activeRoute="gallery"
         providerBadge={sourceBadge}
         hidden={headerHidden}
-        onOpenSource={() => setSourceModalOpen(true)}
         onShare={handleShareGallery}
       />
 
@@ -413,6 +451,26 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
                 </button>
               ) : null}
 
+              {allPhotos.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={zipping}
+                  onClick={() => void handleDownloadAllZip()}
+                  aria-label={isEs ? 'Descargar todas en .zip' : 'Download all as .zip'}
+                  title={isEs ? 'Descargar todas las fotos en .zip' : 'Download all photos as .zip'}
+                  className="hud-label flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2.5 text-[10px] text-[var(--ink-strong)] hover:border-[var(--line-strong)] disabled:opacity-60"
+                >
+                  <Archive size={12} aria-hidden="true" />
+                  <span>
+                    {zipping && zipProgress
+                      ? `${zipProgress.completed}/${zipProgress.total}`
+                      : isEs
+                        ? 'Todo .zip'
+                        : 'All .zip'}
+                  </span>
+                </button>
+              ) : null}
+
               <button
                 type="button"
                 onClick={handleShareGallery}
@@ -465,6 +523,32 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
                 {isEs ? 'Cargando galería...' : 'Loading gallery...'}
               </p>
             </div>
+          ) : isDriveUnavailable ? (
+            <div
+              role="alert"
+              className="mx-auto my-8 max-w-lg border border-[var(--line)] bg-[var(--panel)] p-8 text-center"
+            >
+              <p className="hud-label text-[var(--danger)]">
+                {isEs ? 'Galería no disponible' : 'Gallery unavailable'}
+              </p>
+              <h2 className="font-display mt-2 text-2xl text-[var(--ink-strong)]">
+                {isEs
+                  ? 'No se han podido cargar las fotografías'
+                  : 'Could not load photographs'}
+              </h2>
+              <p className="mt-2 text-sm text-[var(--muted)]">
+                {isEs
+                  ? 'Es posible que el fotógrafo haya eliminado esta carpeta de Google Drive o la haya puesto en privado.'
+                  : 'The photographer may have removed this Google Drive folder or set it to private.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="hud-label mt-5 h-[36px] cursor-pointer rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-4 text-[10px] text-[var(--ink-strong)] hover:bg-[var(--wash-hover)]"
+              >
+                {isEs ? 'Reintentar' : 'Retry'}
+              </button>
+            </div>
           ) : visiblePhotos.length === 0 ? (
             <div className="border-y border-[var(--line)] bg-[var(--panel)] p-12 text-center">
               <p className="hud-label text-[var(--muted)]">
@@ -492,6 +576,8 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
                   onOpen={() => setLightboxIndex(visibleIdx)}
                   onToggleFavorite={() => toggleFavorite(photo.id)}
                   onDownload={() => triggerDownload(photo)}
+                  onImageLoad={() => setLoadedPhotosCount((c) => c + 1)}
+                  onImageFail={() => setFailedPhotosCount((c) => c + 1)}
                 />
               ))}
             </div>
@@ -506,6 +592,8 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
                   onOpen={() => setLightboxIndex(visibleIdx)}
                   onToggleFavorite={() => toggleFavorite(photo.id)}
                   onDownload={() => triggerDownload(photo)}
+                  onImageLoad={() => setLoadedPhotosCount((c) => c + 1)}
+                  onImageFail={() => setFailedPhotosCount((c) => c + 1)}
                 />
               ))}
             </div>
@@ -542,13 +630,6 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
         onChangeIndex={(nextIdx) => setLightboxIndex(nextIdx)}
         onToggleFavorite={toggleFavorite}
         onDownload={triggerDownload}
-      />
-
-      <SourceModal
-        open={sourceModalOpen}
-        initialSourceId={sourceId}
-        onClose={() => setSourceModalOpen(false)}
-        onLoadRemote={loadRemoteById}
       />
 
       <FavoritesBar
