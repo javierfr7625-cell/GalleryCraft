@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
+- Added blocking Rust HTTP fetch adapters (`fetch_pcloud_shared_photos`, `fetch_nextcloud_shared_photos`, `fetch_r2_bucket_photos`, `fetch_dropbox_folder_images`) in `crates/gallery-providers` for full multi-cloud parity with the web client, and updated `README.md` / `GalleryApp.tsx` footer to `zero-media-hosting` + lightweight SQLite metadata wording.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

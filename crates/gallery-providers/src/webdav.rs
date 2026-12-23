@@ -1,6 +1,10 @@
 //! Nextcloud / ownCloud / NAS public WebDAV share helpers.
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use gallery_schema::GalleryPhoto;
+use reqwest::Method;
+use reqwest::blocking::Client;
 
 const IMAGE_EXTENSIONS: &[&str] = &[".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"];
 
@@ -73,6 +77,27 @@ fn find_href_close(s: &str) -> Option<usize> {
     .iter()
     .filter_map(|pat| s.find(pat))
     .min()
+}
+
+/// Fetches image entries from a public Nextcloud / ownCloud / NAS share (`https://host/s/<token>`).
+pub fn fetch_nextcloud_shared_photos(client: &Client, share_url: &str) -> Result<Vec<GalleryPhoto>, String> {
+  let (base, token) =
+    parse_nextcloud_share_url(share_url).ok_or_else(|| "Invalid NAS / Nextcloud link (expected /s/<token>)".to_string())?;
+  let auth = STANDARD.encode(format!("{token}:"));
+  let method = Method::from_bytes(b"PROPFIND").map_err(|err| format!("Invalid WebDAV method: {err}"))?;
+
+  let resp = client
+    .request(method, format!("{base}/public.php/webdav/"))
+    .header("Authorization", format!("Basic {auth}"))
+    .header("Depth", "1")
+    .send()
+    .map_err(|err| format!("WebDAV PROPFIND failed: {err}"))?;
+
+  if !resp.status().is_success() {
+    return Err(format!("WebDAV returned HTTP {}", resp.status()));
+  }
+  let xml = resp.text().map_err(|err| format!("Failed reading WebDAV XML: {err}"))?;
+  Ok(parse_webdav_propfind_xml(&xml, share_url))
 }
 
 #[cfg(test)]

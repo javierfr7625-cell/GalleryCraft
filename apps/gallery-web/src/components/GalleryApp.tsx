@@ -620,7 +620,7 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
           <div className="flex items-center gap-3">
             <span className="hud-label text-[var(--ink-strong)]">GALLERYCRAFT v0.1</span>
-            <span className="hud-label text-[var(--faint)]">ZERO-DB · ZERO-SERVER · MIT/APACHE-2.0</span>
+            <span className="hud-label text-[var(--faint)]">ZERO MEDIA HOSTING · SQLITE METADATA · MIT/APACHE-2.0</span>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <a href="/privacy" className="hud-label text-[var(--faint)] no-underline hover:text-[var(--ink-strong)]">

@@ -1,6 +1,6 @@
 # GalleryCraft
 
-Open-source, zero-server-media photo gallery delivery platform **inspired by [ArtCraft](https://github.com/storytold)** (`storytold`). Turn folders from **Dropbox**, **Google Drive**, **Cloudflare R2 / S3 / Backblaze B2 / Wasabi**, **pCloud**, or **NAS / Nextcloud (WebDAV)** into fast, client-ready galleries with zero client logins.
+Open-source, **zero-media-hosting** photo gallery delivery platform **inspired by [ArtCraft](https://github.com/storytold)** (`storytold`), backed by a lightweight SQLite metadata database. Turn folders from **Dropbox**, **Google Drive**, **Cloudflare R2 / S3 / Backblaze B2 / Wasabi**, **pCloud**, or **NAS / Nextcloud (WebDAV)** into fast, client-ready galleries with zero client logins.
 
 - **Live Web App**: https://gallerycraft.pages.dev
 - **Desktop Portable (Windows x64)**: https://gallerycraft.pages.dev/downloads/GalleryCraft-Desktop-win-x64.zip
@@ -27,7 +27,7 @@ Photographers using **LightCraft** or open-source workflows often hit restrictiv
 ## Key Features
 
 - **Zero client accounts**: Clients open `/g/<slug>` directly without signing up or logging in.
-- **Sovereign media**: High-resolution originals remain in your cloud/NAS; **Cloudflare Pages + D1 (SQLite)** stores only the lightweight manifest, cover preset, and salted PBKDF2-SHA256 edit-password hash.
+- **Zero media hosting & lightweight SQLite backend**: High-resolution originals remain in your cloud/NAS — GalleryCraft never stores photos on its servers. A minimal **Cloudflare D1 (SQLite)** database stores only the lightweight manifest, cover preset, and salted PBKDF2-SHA256 edit-password hash (a few KB per gallery, free to run and easy to self-host).
 - **Client-side `.zip` download**: Visitors can download the entire gallery as a `.zip` directly in-browser (`fflate`) with zero server bandwidth cost.
 - **Customizable covers & pure photo grid**: 6 cover/hero presets (`Center`, `Left`, `Split`, `Frame`, `Rule`, `Classic`), fixed-column masonry & square grid (zero layout reflow while loading), fullscreen `<dialog>` Lightbox with native mobile carousel swipe, next-2 photo preloading, zoom/pan, `localStorage` favorites, WhatsApp/Email export, and `EN / ES` toggle.
 - **GalleryCraft Desktop (`v0.2.0`)**: Native Rust + WebView2 (`tao` + `wry`) app embedding the full Studio UI with:

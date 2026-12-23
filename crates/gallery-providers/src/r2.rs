@@ -1,6 +1,7 @@
 //! Cloudflare R2 / S3 public bucket URL builder and ListObjectsV2 XML parser.
 
 use gallery_schema::GalleryPhoto;
+use reqwest::blocking::Client;
 
 const IMAGE_EXTENSIONS: &[&str] = &[".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"];
 
@@ -48,6 +49,26 @@ pub fn parse_s3_list_objects_xml(xml: &str, bucket_base_url: &str) -> Vec<Galler
     });
   }
   photos
+}
+
+/// Fetches image entries from a public S3-compatible bucket (`R2`, `S3`, `B2`, `Wasabi`) using `?list-type=2`.
+pub fn fetch_r2_bucket_photos(client: &Client, bucket_url: &str) -> Result<Vec<GalleryPhoto>, String> {
+  let clean = bucket_url.trim().trim_end_matches('/');
+  let list_url = if clean.contains("list-type=2") {
+    clean.to_string()
+  } else {
+    format!("{clean}/?list-type=2")
+  };
+  let resp = client
+    .get(&list_url)
+    .send()
+    .map_err(|err| format!("Bucket request failed: {err}"))?;
+  if !resp.status().is_success() {
+    return Err(format!("Bucket listing returned HTTP {}", resp.status()));
+  }
+  let xml = resp.text().map_err(|err| format!("Failed reading bucket XML: {err}"))?;
+  let base = clean.split('?').next().unwrap_or(clean);
+  Ok(parse_s3_list_objects_xml(&xml, base))
 }
 
 #[cfg(test)]
