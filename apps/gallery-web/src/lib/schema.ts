@@ -5,6 +5,10 @@ const ALLOWED_PROVIDERS: ReadonlySet<StorageProvider> = new Set([
   'gdrive',
   'r2',
   's3',
+  'onedrive',
+  'dropbox',
+  'pcloud',
+  'webdav',
   'static',
   'demo',
 ]);
@@ -53,7 +57,7 @@ export function validateManifest(input: unknown): ManifestValidation {
     errors.push('Field "date" must match YYYY-MM-DD.');
   }
   if (!isNonEmptyString(raw.provider) || !ALLOWED_PROVIDERS.has(raw.provider as StorageProvider)) {
-    errors.push('Field "provider" must be one of: gdrive, r2, s3, static, demo.');
+    errors.push('Field "provider" must be one of: gdrive, r2, s3, onedrive, dropbox, pcloud, webdav, static, demo.');
   }
   if (!isNonEmptyString(raw.cover_id)) {
     errors.push('Field "cover_id" must be a non-empty string.');

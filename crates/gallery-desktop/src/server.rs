@@ -27,6 +27,7 @@ const PREFERRED_PORT: u16 = 4321;
 const OAUTH_LOOPBACK_PORT: u16 = 48123;
 const BUILTIN_CLIENT_ID: Option<&str> = option_env!("GALLERYCRAFT_GDRIVE_CLIENT_ID");
 const BUILTIN_CLIENT_SECRET: Option<&str> = option_env!("GALLERYCRAFT_GDRIVE_CLIENT_SECRET");
+const BUILTIN_DROPBOX_APP_KEY: Option<&str> = option_env!("GALLERYCRAFT_DROPBOX_APP_KEY");
 
 pub fn start_embedded_server() -> Result<u16, String> {
   let listener = TcpListener::bind(("127.0.0.1", PREFERRED_PORT))
@@ -105,6 +106,22 @@ fn handle_connection(mut stream: TcpStream, client: &Client) {
     return;
   }
 
+  if target.starts_with("/local/oauth/dropbox/start") && method == "POST" {
+    handle_local_dropbox_oauth(&mut stream, client);
+    return;
+  }
+
+  if target.starts_with("/local/oauth/dropbox/refresh") && method == "POST" {
+    handle_local_dropbox_refresh(&mut stream, client);
+    return;
+  }
+
+  if target.starts_with("/local/oauth/dropbox/session") && method == "DELETE" {
+    save_desktop_dropbox_refresh_token(None);
+    write_http_response(&mut stream, 200, "application/json; charset=utf-8", br#"{"ok":true}"#);
+    return;
+  }
+
   if target.starts_with("/local/oauth/start") && method == "POST" {
     handle_local_oauth(&mut stream);
     return;
@@ -119,6 +136,70 @@ struct DesktopOAuthFile {
   client_id: String,
   #[serde(default)]
   client_secret: String,
+  #[serde(default)]
+  dropbox_app_key: String,
+}
+
+fn config_json_path() -> Option<PathBuf> {
+  env::var_os("APPDATA")
+    .or_else(|| env::var_os("HOME"))
+    .map(PathBuf::from)
+    .map(|base| base.join("GalleryCraft").join("config.json"))
+}
+
+fn load_desktop_dropbox_refresh_token() -> Option<String> {
+  let path = config_json_path()?;
+  let text = fs::read_to_string(path).ok()?;
+  let val: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+  val
+    .get("dropbox_refresh_token")
+    .and_then(|v| v.as_str())
+    .map(str::trim)
+    .filter(|s| !s.is_empty())
+    .map(ToString::to_string)
+}
+
+fn save_desktop_dropbox_refresh_token(refresh_token: Option<&str>) {
+  let Some(path) = config_json_path() else {
+    return;
+  };
+  let mut root = fs::read_to_string(&path)
+    .ok()
+    .and_then(|t| serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')).ok())
+    .and_then(|v| v.as_object().cloned())
+    .unwrap_or_default();
+
+  match refresh_token.map(str::trim).filter(|s| !s.is_empty()) {
+    Some(tok) => {
+      root.insert("dropbox_refresh_token".to_string(), serde_json::Value::String(tok.to_string()));
+    }
+    None => {
+      root.remove("dropbox_refresh_token");
+    }
+  }
+  if let Some(parent) = path.parent() {
+    let _ = fs::create_dir_all(parent);
+  }
+  if let Ok(json) = serde_json::to_string_pretty(&serde_json::Value::Object(root)) {
+    let _ = fs::write(path, json);
+  }
+}
+
+fn load_desktop_dropbox_key() -> String {
+  let mut key = BUILTIN_DROPBOX_APP_KEY.unwrap_or_default().trim().to_string();
+  if key.is_empty() {
+    if let Some(base) = env::var_os("APPDATA").or_else(|| env::var_os("HOME")).map(PathBuf::from) {
+      let path = base.join("GalleryCraft").join("config.json");
+      if let Ok(text) = fs::read_to_string(path) {
+        if let Ok(parsed) = serde_json::from_str::<DesktopOAuthFile>(text.trim_start_matches('\u{feff}')) {
+          if !parsed.dropbox_app_key.trim().is_empty() {
+            key = parsed.dropbox_app_key.trim().to_string();
+          }
+        }
+      }
+    }
+  }
+  key
 }
 
 fn load_desktop_oauth_creds() -> (String, Option<String>) {
@@ -171,7 +252,19 @@ pub fn open_in_system_browser(url: &str) {
   }
 }
 
+fn cancel_pending_oauth_loopback() {
+  if let Ok(addr) = format!("127.0.0.1:{OAUTH_LOOPBACK_PORT}").parse() {
+    if let Ok(mut conn) = TcpStream::connect_timeout(&addr, Duration::from_millis(120)) {
+      let _ = conn.write_all(b"GET /cancel HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+      let _ = conn.flush();
+      drop(conn);
+      thread::sleep(Duration::from_millis(80));
+    }
+  }
+}
+
 fn handle_local_oauth(stream: &mut TcpStream) {
+  cancel_pending_oauth_loopback();
   let (client_id, client_secret) = load_desktop_oauth_creds();
   let Ok(cfg) = DriveAuthConfig::with_secret(client_id, client_secret, OAUTH_LOOPBACK_PORT) else {
     write_http_response(
@@ -209,6 +302,136 @@ fn handle_local_oauth(stream: &mut TcpStream) {
     Err(err) => {
       let json = serde_json::json!({ "error": err.to_string() }).to_string();
       write_http_response(stream, 400, "application/json; charset=utf-8", json.as_bytes());
+    }
+  }
+}
+
+fn handle_local_dropbox_oauth(stream: &mut TcpStream, client: &Client) {
+  cancel_pending_oauth_loopback();
+  let app_key = load_desktop_dropbox_key();
+  if app_key.is_empty() {
+    write_http_response(
+      stream,
+      400,
+      "application/json; charset=utf-8",
+      br#"{"error":"Missing dropbox_app_key in %APPDATA%\\GalleryCraft\\config.json"}"#,
+    );
+    return;
+  }
+  let Ok(pkce) = generate_random_pkce() else {
+    write_http_response(
+      stream,
+      500,
+      "application/json; charset=utf-8",
+      br#"{"error":"Failed to generate PKCE challenge"}"#,
+    );
+    return;
+  };
+
+  let redirect_uri = format!("http://127.0.0.1:{OAUTH_LOOPBACK_PORT}/callback");
+  let auth_url = format!(
+    "https://www.dropbox.com/oauth2/authorize?client_id={app_key}&response_type=code&code_challenge={}&code_challenge_method=S256&redirect_uri={}&state={}&token_access_type=offline",
+    pkce.code_challenge,
+    redirect_uri.replace(':', "%3A").replace('/', "%2F"),
+    pkce.state
+  );
+  open_in_system_browser(&auth_url);
+
+  let code = match wait_for_oauth_code(OAUTH_LOOPBACK_PORT, &pkce.state) {
+    Ok(c) => c,
+    Err(err) => {
+      let json = serde_json::json!({ "error": err.to_string() }).to_string();
+      write_http_response(stream, 400, "application/json; charset=utf-8", json.as_bytes());
+      return;
+    }
+  };
+
+  let params = [
+    ("code", code.as_str()),
+    ("grant_type", "authorization_code"),
+    ("client_id", app_key.as_str()),
+    ("redirect_uri", redirect_uri.as_str()),
+    ("code_verifier", pkce.code_verifier.as_str()),
+  ];
+
+  match client.post("https://api.dropboxapi.com/oauth2/token").form(&params).send() {
+    Ok(resp) if resp.status().is_success() => {
+      if let Ok(parsed) = resp.json::<serde_json::Value>() {
+        if let Some(tok) = parsed.get("access_token").and_then(|v| v.as_str()) {
+          let expires_in = parsed.get("expires_in").and_then(|v| v.as_u64()).unwrap_or(14_400);
+          if let Some(rt) = parsed.get("refresh_token").and_then(|v| v.as_str()) {
+            save_desktop_dropbox_refresh_token(Some(rt));
+          }
+          let json = serde_json::json!({
+            "accessToken": tok,
+            "expiresIn": expires_in,
+          })
+          .to_string();
+          write_http_response(stream, 200, "application/json; charset=utf-8", json.as_bytes());
+          return;
+        }
+      }
+      write_http_response(
+        stream,
+        400,
+        "application/json; charset=utf-8",
+        br#"{"error":"Dropbox did not return access_token"}"#,
+      );
+    }
+    Ok(resp) => {
+      let msg = format!("{{\"error\":\"Dropbox token exchange failed ({})\"}}", resp.status());
+      write_http_response(stream, 400, "application/json; charset=utf-8", msg.as_bytes());
+    }
+    Err(err) => {
+      let json = serde_json::json!({ "error": err.to_string() }).to_string();
+      write_http_response(stream, 502, "application/json; charset=utf-8", json.as_bytes());
+    }
+  }
+}
+
+fn handle_local_dropbox_refresh(stream: &mut TcpStream, client: &Client) {
+  let app_key = load_desktop_dropbox_key();
+  let Some(refresh_token) = load_desktop_dropbox_refresh_token() else {
+    write_http_response(stream, 404, "application/json; charset=utf-8", br#"{"error":"No saved Dropbox refresh token"}"#);
+    return;
+  };
+  if app_key.is_empty() {
+    write_http_response(stream, 400, "application/json; charset=utf-8", br#"{"error":"Missing dropbox_app_key"}"#);
+    return;
+  }
+
+  let params = [
+    ("grant_type", "refresh_token"),
+    ("refresh_token", refresh_token.as_str()),
+    ("client_id", app_key.as_str()),
+  ];
+
+  match client.post("https://api.dropboxapi.com/oauth2/token").form(&params).send() {
+    Ok(resp) if resp.status().is_success() => {
+      if let Ok(parsed) = resp.json::<serde_json::Value>() {
+        if let Some(tok) = parsed.get("access_token").and_then(|v| v.as_str()) {
+          let expires_in = parsed.get("expires_in").and_then(|v| v.as_u64()).unwrap_or(14_400);
+          let json = serde_json::json!({
+            "accessToken": tok,
+            "expiresIn": expires_in,
+          })
+          .to_string();
+          write_http_response(stream, 200, "application/json; charset=utf-8", json.as_bytes());
+          return;
+        }
+      }
+      write_http_response(stream, 400, "application/json; charset=utf-8", br#"{"error":"Invalid refresh response"}"#);
+    }
+    Ok(resp) => {
+      if resp.status().as_u16() == 400 || resp.status().as_u16() == 401 {
+        save_desktop_dropbox_refresh_token(None);
+      }
+      let msg = format!("{{\"error\":\"Dropbox refresh failed ({})\"}}", resp.status());
+      write_http_response(stream, 400, "application/json; charset=utf-8", msg.as_bytes());
+    }
+    Err(err) => {
+      let json = serde_json::json!({ "error": err.to_string() }).to_string();
+      write_http_response(stream, 502, "application/json; charset=utf-8", json.as_bytes());
     }
   }
 }

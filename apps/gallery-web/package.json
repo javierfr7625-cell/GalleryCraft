@@ -1,7 +1,7 @@
 {
   "name": "gallerycraft-web",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Zero-DB static client gallery and photographer studio builder for GalleryCraft (ArtCraft visual system).",
   "scripts": {

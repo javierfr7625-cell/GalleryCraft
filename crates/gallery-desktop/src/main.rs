@@ -18,8 +18,20 @@ mod vault;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop};
-use tao::window::WindowBuilder;
+use tao::window::{Icon, WindowBuilder};
 use wry::{NewWindowResponse, WebViewBuilder};
+
+const LOGO_PNG: &[u8] = include_bytes!("../../../apps/gallery-web/public/gallerycraft-logo-120.png");
+
+fn load_window_icon() -> Option<Icon> {
+  let mut decoder = png::Decoder::new(LOGO_PNG);
+  decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::ALPHA);
+  let mut reader = decoder.read_info().ok()?;
+  let mut buf = vec![0u8; reader.output_buffer_size()];
+  let info = reader.next_frame(&mut buf).ok()?;
+  let rgba = buf[..info.buffer_size()].to_vec();
+  Icon::from_rgba(rgba, info.width, info.height).ok()
+}
 
 fn main() {
   let port = match server::start_embedded_server() {
@@ -35,6 +47,7 @@ fn main() {
 
   let Ok(window) = WindowBuilder::new()
     .with_title("GalleryCraft Studio")
+    .with_window_icon(load_window_icon())
     .with_inner_size(LogicalSize::new(1280.0, 820.0))
     .with_min_inner_size(LogicalSize::new(900.0, 600.0))
     .build(&event_loop)

@@ -3,9 +3,10 @@
 //! Uses `reqwest` with `rustls-tls` (pure Rust TLS, zero OpenSSL) and `getrandom`
 //! for CSPRNG PKCE verifiers. Zero `unsafe`, zero hardcoded secrets.
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::TcpListener;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -113,29 +114,56 @@ pub fn generate_random_pkce() -> Result<PkcePair, ClientError> {
 pub fn wait_for_oauth_code(port: u16, expected_state: &str) -> Result<String, ClientError> {
   let listener = TcpListener::bind(("127.0.0.1", port))
     .map_err(|err| ClientError::Loopback(format!("bind 127.0.0.1:{port}: {err}")))?;
-  let (mut stream, _) = listener
-    .accept()
-    .map_err(|err| ClientError::Loopback(format!("accept callback: {err}")))?;
-  let _ = stream.set_read_timeout(Some(Duration::from_secs(CALLBACK_TIMEOUT_SECS)));
+  listener
+    .set_nonblocking(true)
+    .map_err(|err| ClientError::Loopback(format!("nonblocking loopback: {err}")))?;
 
-  let mut buf = [0u8; 4096];
-  let read = stream
-    .read(&mut buf)
-    .map_err(|err| ClientError::Loopback(format!("read callback: {err}")))?;
-  let request_text = String::from_utf8_lossy(&buf[..read]);
+  let deadline = Instant::now() + Duration::from_secs(CALLBACK_TIMEOUT_SECS);
+  loop {
+    match listener.accept() {
+      Ok((mut stream, _)) => {
+        let _ = stream.set_nonblocking(false);
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+        let mut buf = [0u8; 4096];
+        let read = stream.read(&mut buf).unwrap_or(0);
+        let request_text = String::from_utf8_lossy(&buf[..read]);
+        let first_line = request_text.lines().next().unwrap_or("");
+        let target = first_line.split_whitespace().nth(1).unwrap_or("");
 
-  let result = parse_oauth_callback_request(&request_text, expected_state);
-  let html = match &result {
-    Ok(_) => callback_html("Conectado con Google Drive", "Puedes cerrar esta pestaña y volver a GalleryCraft Desktop."),
-    Err(err) => callback_html("Error de autorización", &err.to_string()),
-  };
-  let response = format!(
-    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
-    html.len()
-  );
-  let _ = stream.write_all(response.as_bytes());
-  let _ = stream.flush();
-  result
+        if target.starts_with("/cancel") {
+          let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+          return Err(ClientError::OAuthDenied("cancelled".to_string()));
+        }
+
+        if !target.starts_with("/callback") {
+          let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+          continue;
+        }
+
+        let result = parse_oauth_callback_request(&request_text, expected_state);
+        let html = match &result {
+          Ok(_) => callback_html("Conectado", "Puedes cerrar esta pestaña y volver a GalleryCraft Desktop."),
+          Err(err) => callback_html("Error de autorización", &err.to_string()),
+        };
+        let response = format!(
+          "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
+          html.len()
+        );
+        let _ = stream.write_all(response.as_bytes());
+        let _ = stream.flush();
+        return result;
+      }
+      Err(err) if err.kind() == ErrorKind::WouldBlock => {
+        if Instant::now() >= deadline {
+          return Err(ClientError::Loopback("Timed out waiting for OAuth callback".to_string()));
+        }
+        thread::sleep(Duration::from_millis(50));
+      }
+      Err(err) => {
+        return Err(ClientError::Loopback(format!("accept callback: {err}")));
+      }
+    }
+  }
 }
 
 /// Extracts and validates `code` and `state` from the raw HTTP GET callback line.

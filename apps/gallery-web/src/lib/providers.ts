@@ -139,12 +139,13 @@ export async function unlockGallery(slug: string, editPassword: string): Promise
 export async function updateGallery(
   slug: string,
   manifest: GalleryManifest,
-  editPassword: string
+  editPassword: string,
+  driveFolderId?: string | null
 ): Promise<PublishGalleryResponse> {
   const response = await fetch(`/api/galleries/${encodeURIComponent(slug)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ manifest, editPassword }),
+    body: JSON.stringify({ manifest, editPassword, driveFolderId: driveFolderId || undefined }),
   });
 
   if (!response.ok) {
@@ -533,4 +534,345 @@ export async function fetchManifest(sourceId: string, signal?: AbortSignal): Pro
     kind: resolved.kind,
     compactToken: resolved.compactToken,
   };
+}
+
+const IMAGE_EXTENSIONS_RE = /\.(jpe?g|png|webp|avif|gif)$/i;
+
+/**
+ * Encodes a OneDrive / SharePoint share URL into Microsoft Graph's `u!<base64url>` share token.
+ */
+export function encodeOneDriveShareToken(shareUrl: string): string {
+  const bytes = new TextEncoder().encode(shareUrl.trim());
+  let binary = '';
+  for (const b of bytes) {
+    binary += String.fromCharCode(b);
+  }
+  const b64 = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return `u!${b64}`;
+}
+
+/**
+ * Lists image files from a public OneDrive shared folder link (`1drv.ms` / `onedrive.live.com`).
+ */
+export async function fetchOneDriveSharedPhotos(
+  shareUrl: string,
+  signal?: AbortSignal
+): Promise<{ title?: string; photos: GalleryPhoto[] }> {
+  const token = encodeOneDriveShareToken(shareUrl);
+  const url = `https://api.onedrive.com/v1.0/shares/${encodeURIComponent(token)}/driveItem?$expand=children($select=id,name,file,image,@microsoft.graph.downloadUrl,thumbnails)`;
+  const resp = await fetch(url, { signal });
+  if (!resp.ok) {
+    throw new Error(`OneDrive returned HTTP ${resp.status}. Make sure the folder link is set to "Anyone with the link can view".`);
+  }
+  const data = (await resp.json()) as {
+    name?: string;
+    children?: Array<{
+      id?: string;
+      name?: string;
+      file?: { mimeType?: string };
+      image?: { width?: number; height?: number };
+      '@microsoft.graph.downloadUrl'?: string;
+      thumbnails?: Array<{ large?: { url?: string }; medium?: { url?: string } }>;
+    }>;
+  };
+
+  const photos: GalleryPhoto[] = [];
+  for (const item of data.children ?? []) {
+    if (!item.name) continue;
+    const isImage = item.file?.mimeType?.startsWith('image/') || IMAGE_EXTENSIONS_RE.test(item.name);
+    if (!isImage) continue;
+    const downloadUrl = item['@microsoft.graph.downloadUrl'];
+    if (!downloadUrl) continue;
+    const thumbUrl = item.thumbnails?.[0]?.large?.url ?? item.thumbnails?.[0]?.medium?.url ?? downloadUrl;
+    photos.push({
+      id: item.id || item.name,
+      filename: item.name,
+      thumb_url: thumbUrl,
+      download_url: downloadUrl,
+      width: item.image?.width && item.image.width > 0 ? item.image.width : 1600,
+      height: item.image?.height && item.image.height > 0 ? item.image.height : 1200,
+      alt: item.name,
+    });
+  }
+
+  return { title: data.name, photos };
+}
+
+function rewriteDropboxQuery(shareUrl: string, mode: 'raw' | 'dl'): string {
+  const trimmed = shareUrl.trim();
+  const qIdx = trimmed.indexOf('?');
+  if (qIdx === -1) return `${trimmed}?${mode}=1`;
+  const base = trimmed.slice(0, qIdx);
+  const query = trimmed
+    .slice(qIdx + 1)
+    .split('&')
+    .filter((pair) => pair.length > 0 && !pair.startsWith('dl=') && !pair.startsWith('raw='));
+  query.push(`${mode}=1`);
+  return `${base}?${query.join('&')}`;
+}
+
+export function buildDropboxRawUrl(shareUrl: string): string {
+  return rewriteDropboxQuery(shareUrl, 'raw');
+}
+
+export function buildDropboxDownloadUrl(shareUrl: string): string {
+  return rewriteDropboxQuery(shareUrl, 'dl');
+}
+
+/**
+ * Lists images inside a shared Dropbox folder using a Dropbox API access token,
+ * creating/resolving direct `?raw=1` / `?dl=1` links for each file.
+ */
+export async function fetchDropboxFolderWithToken(
+  sharedFolderUrl: string,
+  accessToken: string,
+  signal?: AbortSignal
+): Promise<GalleryPhoto[]> {
+  const resp = await fetch('https://api.dropboxapi.com/2/files/list_folder', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken.trim()}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      path: '',
+      shared_link: { url: sharedFolderUrl.trim() },
+      limit: 200,
+    }),
+    signal,
+  });
+  if (!resp.ok) {
+    throw new Error(`Dropbox API returned HTTP ${resp.status}. Verify the folder link and access token.`);
+  }
+  const data = (await resp.json()) as {
+    entries?: Array<{ '.tag'?: string; id?: string; name?: string; path_lower?: string }>;
+  };
+
+  const imageEntries = (data.entries ?? []).filter(
+    (entry) => entry['.tag'] === 'file' && typeof entry.name === 'string' && IMAGE_EXTENSIONS_RE.test(entry.name)
+  );
+
+  const photos: GalleryPhoto[] = [];
+  for (const entry of imageEntries) {
+    const name = entry.name!;
+    const targetPath = entry.path_lower || entry.id || `/${name}`;
+    let sharedFileUrl = '';
+    const linkResp = await fetch('https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken.trim()}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ path: targetPath }),
+      signal,
+    });
+    if (linkResp.ok) {
+      const linkData = (await linkResp.json()) as { url?: string };
+      sharedFileUrl = linkData.url ?? '';
+    } else if (linkResp.status === 409) {
+      const listLinksResp = await fetch('https://api.dropboxapi.com/2/sharing/list_shared_links', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken.trim()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ path: targetPath, direct_only: true }),
+        signal,
+      });
+      if (listLinksResp.ok) {
+        const linksData = (await listLinksResp.json()) as { links?: Array<{ url?: string }> };
+        sharedFileUrl = linksData.links?.[0]?.url ?? '';
+      }
+    }
+    if (!sharedFileUrl) continue;
+    photos.push({
+      id: entry.id || name,
+      filename: name,
+      thumb_url: buildDropboxRawUrl(sharedFileUrl),
+      download_url: buildDropboxDownloadUrl(sharedFileUrl),
+      width: 1600,
+      height: 1200,
+      alt: name,
+    });
+  }
+  return photos;
+}
+
+/**
+ * Parses an S3 / Cloudflare R2 ListObjectsV2 XML listing into `GalleryPhoto` items.
+ */
+export function parseS3ListXml(xml: string, bucketBaseUrl: string): GalleryPhoto[] {
+  const base = bucketBaseUrl.trim().replace(/\/+$/, '');
+  if (!base) return [];
+
+  const photos: GalleryPhoto[] = [];
+  const keyMatches = xml.matchAll(/<Key>([\s\S]*?)<\/Key>/g);
+  for (const match of keyMatches) {
+    const rawKey = (match[1] ?? '').trim();
+    if (!rawKey || !IMAGE_EXTENSIONS_RE.test(rawKey)) continue;
+    const cleanKey = rawKey.replace(/^\/+/, '');
+    const filename = cleanKey.split('/').pop() || cleanKey;
+    const encodedKey = cleanKey
+      .split('/')
+      .map((seg) => encodeURIComponent(seg))
+      .join('/');
+    const url = `${base}/${encodedKey}`;
+    photos.push({
+      id: cleanKey,
+      filename,
+      thumb_url: url,
+      download_url: url,
+      width: 1600,
+      height: 1200,
+      alt: filename,
+    });
+  }
+  return photos;
+}
+
+export async function fetchR2BucketPhotos(bucketUrl: string, signal?: AbortSignal): Promise<GalleryPhoto[]> {
+  const clean = bucketUrl.trim().replace(/\/+$/, '');
+  const listUrl = clean.includes('list-type=2') ? clean : `${clean}/?list-type=2`;
+  const resp = await fetch(listUrl, { signal });
+  if (!resp.ok) {
+    throw new Error(`Bucket listing returned HTTP ${resp.status}. You can paste direct image URLs below instead.`);
+  }
+  const xml = await resp.text();
+  return parseS3ListXml(xml, clean.split('?')[0] ?? clean);
+}
+
+export function extractPcloudCode(raw: string): string | null {
+  const match = raw.trim().match(/[?&]code=([A-Za-z0-9_-]+)/);
+  return match?.[1] ?? null;
+}
+
+/**
+ * Lists images inside a public pCloud folder link (`u.pcloud.link` / `e.pcloud.link`).
+ */
+export async function fetchPcloudSharedPhotos(
+  shareUrl: string,
+  signal?: AbortSignal
+): Promise<{ title?: string; photos: GalleryPhoto[] }> {
+  const code = extractPcloudCode(shareUrl);
+  if (!code) {
+    throw new Error('Invalid pCloud link (expected ?code=...).');
+  }
+  const host = shareUrl.toLowerCase().includes('e.pcloud.link') ? 'https://eapi.pcloud.com' : 'https://api.pcloud.com';
+  const resp = await fetch(`${host}/showpublink?code=${encodeURIComponent(code)}`, { signal });
+  if (!resp.ok) {
+    throw new Error(`pCloud returned HTTP ${resp.status}.`);
+  }
+  const data = (await resp.json()) as {
+    result?: number;
+    error?: string;
+    metadata?: {
+      name?: string;
+      contents?: Array<{
+        isfolder?: boolean;
+        fileid?: number;
+        name?: string;
+        contenttype?: string;
+        width?: number;
+        height?: number;
+      }>;
+    };
+  };
+  if (data.result && data.result !== 0) {
+    throw new Error(data.error || `pCloud error (${data.result}).`);
+  }
+
+  const files = (data.metadata?.contents ?? []).filter(
+    (item) => !item.isfolder && item.fileid && item.name && (item.contenttype?.startsWith('image/') || IMAGE_EXTENSIONS_RE.test(item.name))
+  );
+
+  const photos: GalleryPhoto[] = [];
+  for (const item of files) {
+    const dlResp = await fetch(
+      `${host}/getpublinkdownload?code=${encodeURIComponent(code)}&fileid=${item.fileid}`,
+      { signal }
+    );
+    if (!dlResp.ok) continue;
+    const dlData = (await dlResp.json()) as { hosts?: string[]; path?: string };
+    const cdnHost = dlData.hosts?.[0];
+    if (!cdnHost || !dlData.path) continue;
+    const url = `https://${cdnHost}${dlData.path}`;
+    photos.push({
+      id: String(item.fileid),
+      filename: item.name!,
+      thumb_url: url,
+      download_url: url,
+      width: item.width && item.width > 0 ? item.width : 1600,
+      height: item.height && item.height > 0 ? item.height : 1200,
+      alt: item.name!,
+    });
+  }
+
+  return { title: data.metadata?.name, photos };
+}
+
+export function parseNextcloudShareUrl(raw: string): { base: string; token: string } | null {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  const idx = trimmed.indexOf('/s/');
+  if (idx === -1) return null;
+  const base = trimmed.slice(0, idx);
+  const rest = trimmed.slice(idx + 3);
+  const token = rest.split(/[/?#]/)[0]?.trim() ?? '';
+  if (!base || !token) return null;
+  return { base, token };
+}
+
+export function parseWebdavPropfindXml(xml: string, shareUrl: string): GalleryPhoto[] {
+  const parsed = parseNextcloudShareUrl(shareUrl);
+  if (!parsed) return [];
+  const { base, token } = parsed;
+
+  const photos: GalleryPhoto[] = [];
+  const matches = xml.matchAll(/<(?:[a-zA-Z]+:)?href>([\s\S]*?)<\/(?:[a-zA-Z]+:)?href>/g);
+  for (const match of matches) {
+    const href = (match[1] ?? '').trim();
+    const rawName = href.split('/').pop()?.trim() ?? '';
+    if (!rawName) continue;
+    let filename = rawName;
+    try {
+      filename = decodeURIComponent(rawName);
+    } catch {
+      // keep raw
+    }
+    if (!IMAGE_EXTENSIONS_RE.test(filename)) continue;
+    const dlUrl = `${base}/s/${encodeURIComponent(token)}/download?path=%2F&files=${encodeURIComponent(filename)}`;
+    photos.push({
+      id: filename,
+      filename,
+      thumb_url: dlUrl,
+      download_url: dlUrl,
+      width: 1600,
+      height: 1200,
+      alt: filename,
+    });
+  }
+  return photos;
+}
+
+/**
+ * Lists images inside a Nextcloud / ownCloud / NAS public shared folder link (`https://host/s/<token>`).
+ */
+export async function fetchNextcloudSharedPhotos(shareUrl: string, signal?: AbortSignal): Promise<GalleryPhoto[]> {
+  const parsed = parseNextcloudShareUrl(shareUrl);
+  if (!parsed) {
+    throw new Error('Invalid NAS / Nextcloud link (expected https://your-host/s/<token>).');
+  }
+  const auth = btoa(`${parsed.token}:`);
+  const resp = await fetch(`${parsed.base}/public.php/webdav/`, {
+    method: 'PROPFIND',
+    headers: {
+      Authorization: `Basic ${auth}`,
+      Depth: '1',
+    },
+    signal,
+  });
+  if (!resp.ok) {
+    throw new Error(`WebDAV returned HTTP ${resp.status}. Verify the share is public and CORS allows PROPFIND (or paste direct URLs).`);
+  }
+  const xml = await resp.text();
+  return parseWebdavPropfindXml(xml, shareUrl);
 }

@@ -32,13 +32,32 @@ import {
   type DriveFolderSummary,
 } from '../lib/gdrive-oauth';
 import {
+  clearDropboxSession,
+  completeDropboxWebOAuthIfPresent,
+  getDropboxAppKey,
+  listDropboxFolderImagesWithToken,
+  listDropboxFoldersWithToken,
+  loadSavedDropboxSession,
+  saveDropboxSession,
+  startDropboxWebOAuth,
+  type DropboxFolderSummary,
+} from '../lib/dropbox-oauth';
+import {
   buildDriveDownloadUrl,
   buildDriveThumbUrl,
+  buildDropboxDownloadUrl,
+  buildDropboxRawUrl,
   deleteGallery,
   extractDriveId,
   extractGallerySlug,
+  extractPcloudCode,
+  fetchDropboxFolderWithToken,
   fetchGalleryBySlug,
+  fetchNextcloudSharedPhotos,
+  fetchOneDriveSharedPhotos,
+  fetchPcloudSharedPhotos,
   fetchPublicDriveFolderPhotos,
+  fetchR2BucketPhotos,
   findGalleryByDriveFolder,
   GDRIVE_API_KEY_STORAGE,
   isDriveFolderUrl,
@@ -106,7 +125,7 @@ export function StudioApp() {
   const [coverId, setCoverId] = useState('');
   const [heroLayout, setHeroLayout] = useState<HeroLayout>(DEFAULT_HERO_LAYOUT);
 
-  const [source, setSource] = useState<SourceId>('gdrive');
+  const [source, setSource] = useState<SourceId>('dropbox');
   const [driveToken, setDriveToken] = useState<string | null>(null);
   const [driveFolders, setDriveFolders] = useState<DriveFolderSummary[]>([]);
   const [folderFilter, setFolderFilter] = useState('');
@@ -117,6 +136,11 @@ export function StudioApp() {
   const [driveInput, setDriveInput] = useState('');
   const [driveFolderId, setDriveFolderId] = useState<string | null>(null);
   const [driveApiKey, setDriveApiKey] = useState('');
+  const [externalUrlInput, setExternalUrlInput] = useState('');
+  const [dropboxTokenInput, setDropboxTokenInput] = useState('');
+  const [dropboxToken, setDropboxToken] = useState<string | null>(null);
+  const [dropboxFolders, setDropboxFolders] = useState<DropboxFolderSummary[]>([]);
+  const [dropboxConnecting, setDropboxConnecting] = useState(false);
   const [showKeyBox, setShowKeyBox] = useState(false);
   const [driveHint, setDriveHint] = useState<{ kind: 'info' | 'warn' | 'error'; text: string } | null>(null);
 
@@ -206,6 +230,40 @@ export function StudioApp() {
           setDriveToken(null);
         });
     }
+
+    completeDropboxWebOAuthIfPresent()
+      .then(async (newToken) => {
+        let activeDbxToken = newToken || loadSavedDropboxSession();
+        if (!activeDbxToken && desktop) {
+          const resp = await fetch('/local/oauth/dropbox/refresh', { method: 'POST' }).catch(() => null);
+          if (resp?.ok) {
+            const data = (await resp.json().catch(() => null)) as { accessToken?: string; expiresIn?: number } | null;
+            if (data?.accessToken) {
+              saveDropboxSession(data.accessToken, data.expiresIn ?? 14_400);
+              activeDbxToken = data.accessToken;
+            }
+          }
+        }
+        if (!activeDbxToken) return;
+        setDropboxToken(activeDbxToken);
+        if (newToken) {
+          setSource('dropbox');
+          setDesktopView('editor');
+          setActiveTab('media');
+        }
+        return listDropboxFoldersWithToken(activeDbxToken).then((folders) => {
+          setDropboxFolders(folders);
+          if (newToken) {
+            notify(isEs ? 'Dropbox conectado' : 'Dropbox connected');
+          }
+        });
+      })
+      .catch((err) => {
+        setDriveHint({
+          kind: 'error',
+          text: err instanceof Error ? err.message : 'Dropbox OAuth error.',
+        });
+      });
   }, []);
 
   // Hydrate missing coverUrl thumbnails for Desktop Home cards from D1 once
@@ -325,7 +383,7 @@ export function StudioApp() {
           const { manifest: manifestData } = await fetchGalleryBySlug(item.slug);
           const folderId = item.driveFolderId;
 
-          if (driveToken && folderId) {
+          if (driveToken && folderId && !folderId.includes(':')) {
             const status = await checkDriveFolderStatus(driveToken, folderId);
             if (status === 'deleted' || status === 'private') {
               brokenCount += 1;
@@ -431,7 +489,7 @@ export function StudioApp() {
       version: '1.0',
       title: title.trim() || 'Mi Galería',
       date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayIso(),
-      provider: 'gdrive',
+      provider: source,
       cover_id: coverId || photos[0]?.id || 'COVER',
       hero_layout: heroLayout,
       photographer: photographer.trim() || undefined,
@@ -614,7 +672,7 @@ export function StudioApp() {
     setPublishing(true);
     try {
       if (editingSlug) {
-        const result = await updateGallery(editingSlug, manifest, editPassword);
+        const result = await updateGallery(editingSlug, manifest, editPassword, driveFolderId);
         setPublishedUrl(result.url);
         recordRecent(result.slug, result.url, manifest.title, manifest.date, photos.length, editPassword, driveFolderId);
         notify(`Cambios guardados en /g/${result.slug}`);
@@ -777,6 +835,399 @@ export function StudioApp() {
       });
     } finally {
       setMakingPublic(false);
+    }
+  };
+
+  const handleImportOneDrive = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const raw = externalUrlInput.trim();
+    if (!raw) return;
+    const folderKey = `onedrive:${raw}`;
+    if (!editingSlug) {
+      const existing = await findGalleryByDriveFolder(folderKey);
+      if (existing.exists && existing.slug) {
+        if (isDesktop && vaultPasswords[existing.slug]) {
+          await handleQuickEdit(existing.slug, folderKey);
+          return;
+        }
+        setExistingDialogError(null);
+        setExistingDialog({ slug: existing.slug, title: existing.title, folderId: folderKey });
+        return;
+      }
+    }
+    setBusy(true);
+    setDriveHint(null);
+    try {
+      const { title: folderTitle, photos: imported } = await fetchOneDriveSharedPhotos(raw);
+      if (imported.length === 0) {
+        setDriveHint({
+          kind: 'warn',
+          text: isEs
+            ? 'No se encontraron imágenes en esta carpeta compartida de OneDrive.'
+            : 'No images found in this shared OneDrive folder.',
+        });
+      } else {
+        setDriveFolderId(folderKey);
+        if (folderTitle) setTitle(folderTitle);
+        setPhotos(imported);
+        setCoverId(imported[0]?.id ?? '');
+        setDriveHint({
+          kind: 'info',
+          text: isEs ? `${imported.length} fotos importadas desde OneDrive.` : `${imported.length} photos imported from OneDrive.`,
+        });
+        notify(isEs ? `${imported.length} fotos cargadas` : `${imported.length} photos loaded`);
+      }
+    } catch (err) {
+      setDriveHint({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Could not import OneDrive folder.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConnectDropbox = async () => {
+    setDropboxConnecting(true);
+
+    if (dropboxToken) {
+      setDriveHint({
+        kind: 'info',
+        text: isEs ? 'Actualizando carpetas de Dropbox...' : 'Refreshing Dropbox folders...',
+      });
+      try {
+        const folders = await listDropboxFoldersWithToken(dropboxToken);
+        setDropboxFolders(folders);
+        setDriveHint({
+          kind: 'info',
+          text: isEs
+            ? `${folders.length} carpetas de Dropbox actualizadas.`
+            : `${folders.length} Dropbox folders refreshed.`,
+        });
+        notify(isEs ? 'Carpetas actualizadas' : 'Folders refreshed');
+        return;
+      } catch {
+        clearDropboxSession();
+        setDropboxToken(null);
+      } finally {
+        setDropboxConnecting(false);
+      }
+      setDropboxConnecting(true);
+    }
+
+    setDriveHint({
+      kind: 'info',
+      text: isDesktop
+        ? isEs
+          ? 'Abriendo Dropbox en tu navegador...'
+          : 'Opening Dropbox sign-in in your browser...'
+        : isEs
+          ? 'Redirigiendo a Dropbox...'
+          : 'Redirecting to Dropbox...',
+    });
+
+    try {
+      let token: string;
+      if (isDesktop) {
+        const resp = await fetch('/local/oauth/dropbox/start', { method: 'POST' });
+        const data = (await resp.json().catch(() => null)) as {
+          accessToken?: string;
+          expiresIn?: number;
+          error?: string;
+        } | null;
+        if (!resp.ok || !data?.accessToken) {
+          throw new Error(data?.error || 'Could not sign in with Dropbox.');
+        }
+        token = data.accessToken;
+        saveDropboxSession(token, data.expiresIn ?? 14_400);
+      } else {
+        const appKey = getDropboxAppKey();
+        if (!appKey) {
+          throw new Error('Missing PUBLIC_DROPBOX_APP_KEY in web configuration.');
+        }
+        await startDropboxWebOAuth(appKey);
+        return;
+      }
+
+      setDropboxToken(token);
+      const folders = await listDropboxFoldersWithToken(token);
+      setDropboxFolders(folders);
+      setDriveHint({
+        kind: 'info',
+        text: isEs
+          ? `${folders.length} carpetas de Dropbox cargadas. Haz clic en una para importar sus fotos.`
+          : `${folders.length} Dropbox folders loaded. Click one to import its photos.`,
+      });
+      notify(isEs ? 'Dropbox conectado' : 'Dropbox connected');
+    } catch (err) {
+      setDriveHint({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Could not connect Dropbox.',
+      });
+    } finally {
+      setDropboxConnecting(false);
+    }
+  };
+
+  const handleSelectDropboxFolder = async (folder: DropboxFolderSummary) => {
+    if (!dropboxToken) return;
+    const folderKey = `dropbox:${folder.id || folder.pathLower}`;
+    setDriveHint(null);
+    if (!editingSlug) {
+      const existing = await findGalleryByDriveFolder(folderKey);
+      if (existing.exists && existing.slug) {
+        if (isDesktop && vaultPasswords[existing.slug]) {
+          await handleQuickEdit(existing.slug, folderKey);
+          return;
+        }
+        setExistingDialogError(null);
+        setExistingDialog({
+          slug: existing.slug,
+          title: existing.title,
+          folderId: folderKey,
+        });
+        return;
+      }
+    }
+
+    setBusy(true);
+    setDriveHint({
+      kind: 'info',
+      text: isEs ? `Leyendo fotos de "${folder.name}"...` : `Reading photos from "${folder.name}"...`,
+    });
+    try {
+      const imported = await listDropboxFolderImagesWithToken(dropboxToken, folder.pathLower);
+      if (imported.length === 0) {
+        setDriveHint({
+          kind: 'warn',
+          text: isEs ? 'No se encontraron imágenes en esta carpeta de Dropbox.' : 'No images found in this Dropbox folder.',
+        });
+      } else {
+        setDriveFolderId(folderKey);
+        setTitle(folder.name);
+        setPhotos(imported);
+        setCoverId(imported[0]?.id ?? '');
+        setDriveHint({
+          kind: 'info',
+          text: isEs ? `${imported.length} fotos cargadas desde "${folder.name}".` : `${imported.length} photos loaded from "${folder.name}".`,
+        });
+        notify(isEs ? `${imported.length} fotos cargadas` : `${imported.length} photos loaded`);
+      }
+    } catch (err) {
+      setDriveHint({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Error reading Dropbox folder.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportDropbox = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const raw = externalUrlInput.trim();
+    if (!raw) return;
+    setBusy(true);
+    setDriveHint(null);
+    try {
+      const lines = raw
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => /^https?:\/\//i.test(l));
+
+      let imported: GalleryPhoto[] = [];
+      if (lines.length === 1 && dropboxTokenInput.trim()) {
+        imported = await fetchDropboxFolderWithToken(lines[0]!, dropboxTokenInput.trim());
+      } else {
+        imported = lines.map((line, idx) => {
+          const cleanName = line.split('?')[0]?.split('/').pop() || `dropbox-${idx + 1}.jpg`;
+          return {
+            id: `dbx_${idx + 1}_${cleanName}`,
+            filename: decodeURIComponent(cleanName),
+            thumb_url: buildDropboxRawUrl(line),
+            download_url: buildDropboxDownloadUrl(line),
+            width: 1600,
+            height: 1200,
+            alt: decodeURIComponent(cleanName),
+          };
+        });
+      }
+
+      if (imported.length === 0) {
+        setDriveHint({
+          kind: 'warn',
+          text: isEs
+            ? 'Pega enlaces directos de archivos de Dropbox (uno por línea) o un enlace de carpeta con token.'
+            : 'Paste direct Dropbox file links (one per line) or a shared folder link with an access token.',
+        });
+      } else {
+        setDriveFolderId(null);
+        setPhotos(imported);
+        setCoverId(imported[0]?.id ?? '');
+        setDriveHint({
+          kind: 'info',
+          text: isEs ? `${imported.length} fotos importadas desde Dropbox.` : `${imported.length} photos imported from Dropbox.`,
+        });
+        notify(isEs ? `${imported.length} fotos cargadas` : `${imported.length} photos loaded`);
+      }
+    } catch (err) {
+      setDriveHint({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Could not import Dropbox photos.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportR2 = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const raw = externalUrlInput.trim();
+    if (!raw) return;
+    setBusy(true);
+    setDriveHint(null);
+    try {
+      const lines = raw
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => /^https?:\/\//i.test(l));
+
+      let imported: GalleryPhoto[] = [];
+      if (lines.length === 1 && !/\.(jpe?g|png|webp|avif|gif)(\?|$)/i.test(lines[0]!)) {
+        imported = await fetchR2BucketPhotos(lines[0]!);
+      } else {
+        imported = lines.map((line, idx) => {
+          const cleanName = line.split('?')[0]?.split('/').pop() || `r2-${idx + 1}.jpg`;
+          return {
+            id: `r2_${idx + 1}_${cleanName}`,
+            filename: decodeURIComponent(cleanName),
+            thumb_url: line,
+            download_url: line,
+            width: 1600,
+            height: 1200,
+            alt: decodeURIComponent(cleanName),
+          };
+        });
+      }
+
+      if (imported.length === 0) {
+        setDriveHint({
+          kind: 'warn',
+          text: isEs
+            ? 'No se encontraron imágenes en el bucket R2/S3.'
+            : 'No images found in this R2/S3 bucket.',
+        });
+      } else {
+        setDriveFolderId(null);
+        setPhotos(imported);
+        setCoverId(imported[0]?.id ?? '');
+        setDriveHint({
+          kind: 'info',
+          text: isEs ? `${imported.length} fotos importadas desde R2 / S3.` : `${imported.length} photos imported from R2 / S3.`,
+        });
+        notify(isEs ? `${imported.length} fotos cargadas` : `${imported.length} photos loaded`);
+      }
+    } catch (err) {
+      setDriveHint({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Could not import R2/S3 bucket.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportPcloud = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const raw = externalUrlInput.trim();
+    if (!raw) return;
+    const code = extractPcloudCode(raw);
+    const folderKey = code ? `pcloud:${code}` : null;
+    if (folderKey && !editingSlug) {
+      const existing = await findGalleryByDriveFolder(folderKey);
+      if (existing.exists && existing.slug) {
+        if (isDesktop && vaultPasswords[existing.slug]) {
+          await handleQuickEdit(existing.slug, folderKey);
+          return;
+        }
+        setExistingDialogError(null);
+        setExistingDialog({ slug: existing.slug, title: existing.title, folderId: folderKey });
+        return;
+      }
+    }
+    setBusy(true);
+    setDriveHint(null);
+    try {
+      const { title: folderTitle, photos: imported } = await fetchPcloudSharedPhotos(raw);
+      if (imported.length === 0) {
+        setDriveHint({
+          kind: 'warn',
+          text: isEs ? 'No se encontraron imágenes en este enlace de pCloud.' : 'No images found in this pCloud link.',
+        });
+      } else {
+        setDriveFolderId(folderKey);
+        if (folderTitle) setTitle(folderTitle);
+        setPhotos(imported);
+        setCoverId(imported[0]?.id ?? '');
+        setDriveHint({
+          kind: 'info',
+          text: isEs ? `${imported.length} fotos importadas desde pCloud.` : `${imported.length} photos imported from pCloud.`,
+        });
+        notify(isEs ? `${imported.length} fotos cargadas` : `${imported.length} photos loaded`);
+      }
+    } catch (err) {
+      setDriveHint({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Could not import pCloud folder.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportWebdav = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const raw = externalUrlInput.trim();
+    if (!raw) return;
+    const folderKey = `webdav:${raw}`;
+    if (!editingSlug) {
+      const existing = await findGalleryByDriveFolder(folderKey);
+      if (existing.exists && existing.slug) {
+        if (isDesktop && vaultPasswords[existing.slug]) {
+          await handleQuickEdit(existing.slug, folderKey);
+          return;
+        }
+        setExistingDialogError(null);
+        setExistingDialog({ slug: existing.slug, title: existing.title, folderId: folderKey });
+        return;
+      }
+    }
+    setBusy(true);
+    setDriveHint(null);
+    try {
+      const imported = await fetchNextcloudSharedPhotos(raw);
+      if (imported.length === 0) {
+        setDriveHint({
+          kind: 'warn',
+          text: isEs ? 'No se encontraron imágenes en este enlace de NAS / Nextcloud.' : 'No images found in this NAS / Nextcloud link.',
+        });
+      } else {
+        setDriveFolderId(folderKey);
+        setPhotos(imported);
+        setCoverId(imported[0]?.id ?? '');
+        setDriveHint({
+          kind: 'info',
+          text: isEs ? `${imported.length} fotos importadas desde NAS / Nextcloud.` : `${imported.length} photos imported from NAS / Nextcloud.`,
+        });
+        notify(isEs ? `${imported.length} fotos cargadas` : `${imported.length} photos loaded`);
+      }
+    } catch (err) {
+      setDriveHint({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Could not import NAS / Nextcloud folder.',
+      });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -961,8 +1412,8 @@ export function StudioApp() {
               </h1>
               <p className="mt-1.5 text-sm text-[var(--muted)]">
                 {isEs
-                  ? 'Edita en 1 clic con tus contraseñas guardadas o crea una galería nueva desde Google Drive.'
-                  : '1-click Quick Edit with your saved passwords, or create a new gallery from Google Drive.'}
+                  ? 'Edita en 1 clic con tus contraseñas guardadas o crea una galería nueva desde tu nube.'
+                  : '1-click Quick Edit with your saved passwords, or create a new gallery from your cloud.'}
               </p>
             </div>
 
@@ -998,25 +1449,6 @@ export function StudioApp() {
                   {isEs ? 'Limpiar rotas' : 'Clean broken'}
                 </button>
               ) : null}
-
-              <button
-                type="button"
-                disabled={driveConnecting}
-                onClick={() => void handleConnectGoogleDrive()}
-                className="hud-label h-[38px] cursor-pointer rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3.5 text-[10px] text-[var(--ink)] hover:border-[var(--line-strong)] disabled:opacity-50"
-              >
-                {driveToken
-                  ? isEs
-                    ? 'Drive conectado'
-                    : 'Drive connected'
-                  : driveConnecting
-                    ? isEs
-                      ? 'Conectando...'
-                      : 'Connecting...'
-                    : isEs
-                      ? 'Conectar Drive'
-                      : 'Connect Drive'}
-              </button>
 
               <button
                 type="button"
@@ -1072,20 +1504,30 @@ export function StudioApp() {
                   : 'Paste the gallery link and password once — it will be saved on your PC for 1-click Quick Edit.'}
               </p>
 
-              <form onSubmit={(e) => void handleUnlock(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+              <form onSubmit={(e) => void handleUnlock(e)} autoComplete="off" className="grid grid-cols-1 gap-3 sm:grid-cols-12">
                 <input
                   type="text"
+                  name="gallery-lookup-slug"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-form-type="other"
                   value={unlockInput}
                   onChange={(e) => setUnlockInput(e.target.value)}
                   placeholder={isEs ? 'https://gallerycraft.pages.dev/g/mi-boda o alias' : 'https://gallerycraft.pages.dev/g/my-wedding or slug'}
                   className="rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-5"
                 />
                 <input
-                  type="password"
+                  type="text"
+                  name="gallery-lookup-pin"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-form-type="other"
                   value={unlockPassword}
                   onChange={(e) => setUnlockPassword(e.target.value)}
                   placeholder={isEs ? 'Contraseña de edición' : 'Edit password'}
-                  className="rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-4"
+                  className="gc-masked-input rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-4"
                 />
                 <button
                   type="submit"
@@ -1535,20 +1977,30 @@ export function StudioApp() {
                 : 'Paste your gallery link and the edit password you set when creating it.'}
             </p>
 
-            <form onSubmit={(e) => void handleUnlock(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <form onSubmit={(e) => void handleUnlock(e)} autoComplete="off" className="grid grid-cols-1 gap-3 sm:grid-cols-12">
               <input
                 type="text"
+                name="gallery-unlock-slug"
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-form-type="other"
                 value={unlockInput}
                 onChange={(e) => setUnlockInput(e.target.value)}
                 placeholder={isEs ? 'https://gallerycraft.pages.dev/g/mi-boda o alias' : 'https://gallerycraft.pages.dev/g/my-wedding or slug'}
                 className="rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-5"
               />
               <input
-                type="password"
+                type="text"
+                name="gallery-unlock-pin"
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-form-type="other"
                 value={unlockPassword}
                 onChange={(e) => setUnlockPassword(e.target.value)}
                 placeholder={isEs ? 'Contraseña de edición' : 'Edit password'}
-                className="rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-4"
+                className="gc-masked-input rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)] sm:col-span-4"
               />
               <button
                 type="submit"
@@ -1660,17 +2112,39 @@ export function StudioApp() {
               </h2>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowKeyBox((v) => !v)}
-              className="hud-label flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2.5 text-[10px] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
-            >
-              <KeyRound size={12} />
-              {driveApiKey ? (isEs ? 'API Key activa' : 'API Key active') : isEs ? 'API Key manual' : 'Manual API Key'}
-            </button>
+            {source === 'gdrive' ? (
+              <button
+                type="button"
+                onClick={() => setShowKeyBox((v) => !v)}
+                className="hud-label flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-2.5 text-[10px] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
+              >
+                <KeyRound size={12} />
+                {driveApiKey ? (isEs ? 'API Key activa' : 'API Key active') : isEs ? 'API Key manual' : 'Manual API Key'}
+              </button>
+            ) : null}
           </div>
 
-          <SourcePicker selected={source} onSelect={setSource} />
+          <SourcePicker
+            selected={source}
+            onSelect={(next) => {
+              setSource(next);
+              setDriveHint(null);
+            }}
+          />
+
+          {source === 'gdrive' ? (
+            <>
+          <div className="mt-5 border border-[var(--badge-warn)]/40 bg-[var(--badge-warn-bg)] px-4 py-3 text-xs leading-relaxed text-[var(--badge-warn)]">
+            {isEs ? (
+              <>
+                <strong>Inicio de sesión con Google pendiente de verificación:</strong> al conectar puede salir la pantalla de aviso de Google (pulsa <em>Configuración avanzada → Ir a GalleryCraft</em> para continuar), o pega el enlace de tu carpeta abajo.
+              </>
+            ) : (
+              <>
+                <strong>Google OAuth pending verification:</strong> when signing in, Google may show an unverified-app notice (click <em>Advanced → Go to GalleryCraft</em> to continue), or paste your public folder link below.
+              </>
+            )}
+          </div>
 
           {/* Google Drive 1-Click OAuth Connect */}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border border-[var(--line)] bg-[var(--sunken)]/70 p-4">
@@ -1838,23 +2312,242 @@ export function StudioApp() {
                 {busy ? (isEs ? 'Cargando...' : 'Loading...') : isEs ? 'Cargar enlace' : 'Load link'}
               </button>
             </form>
+            <p className="mt-2.5 text-xs leading-relaxed text-[var(--muted)]">
+              {isEs
+                ? 'Nota: si pegas un enlace manualmente, la carpeta debe estar en "Cualquier persona con el enlace" (Lector). Si conectas tu cuenta arriba, GalleryCraft lo detecta y lo cambia en 1 clic.'
+                : 'Note: when pasting a link manually, set the folder to "Anyone with the link" (Viewer). When signed in above, GalleryCraft detects private folders and switches them in 1 click.'}
+            </p>
           </details>
+            </>
+          ) : source === 'onedrive' ? (
+            <form onSubmit={(e) => void handleImportOneDrive(e)} className="mt-5 space-y-3 border border-[var(--line)] bg-[var(--sunken)]/70 p-4">
+              <div>
+                <p className="text-sm font-medium text-[var(--ink-strong)]">
+                  {isEs ? 'Importar carpeta compartida de OneDrive' : 'Import shared OneDrive folder'}
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--muted)]">
+                  {isEs
+                    ? 'Pega el enlace público de tu carpeta de OneDrive (1drv.ms/f/... o onedrive.live.com/...).'
+                    : 'Paste your public OneDrive folder share link (1drv.ms/f/... or onedrive.live.com/...).'}
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="url"
+                  value={externalUrlInput}
+                  onChange={(e) => setExternalUrlInput(e.target.value)}
+                  placeholder="https://1drv.ms/f/s!..."
+                  className="min-w-0 flex-1 rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
+                />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="hud-label h-[40px] shrink-0 cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[var(--invert-fg)] hover:opacity-90 disabled:opacity-50"
+                >
+                  {busy ? (isEs ? 'Importando...' : 'Importing...') : isEs ? 'Importar OneDrive' : 'Import OneDrive'}
+                </button>
+              </div>
+            </form>
+          ) : source === 'dropbox' ? (
+            <div className="mt-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--line)] bg-[var(--sunken)]/70 p-4">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-[var(--ink-strong)]">
+                    {dropboxToken
+                      ? isEs
+                        ? 'Dropbox conectado'
+                        : 'Dropbox connected'
+                      : isEs
+                        ? 'Conecta tu cuenta de Dropbox'
+                        : 'Connect your Dropbox account'}
+                  </p>
+                  <p className="text-xs text-[var(--muted)]">
+                    {dropboxToken
+                      ? isEs
+                        ? `${dropboxFolders.length} carpetas disponibles. Haz clic en una para importar sus fotos.`
+                        : `${dropboxFolders.length} folders available. Click one to import its photos.`
+                      : isEs
+                        ? 'Inicia sesión con Dropbox y elige cualquier carpeta directamente.'
+                        : 'Sign in with Dropbox and pick any photo folder directly.'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {dropboxToken ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearDropboxSession();
+                        setDropboxToken(null);
+                        setDropboxFolders([]);
+                        if (isDesktop) {
+                          fetch('/local/oauth/dropbox/session', { method: 'DELETE' }).catch(() => {});
+                        }
+                        notify(isEs ? 'Sesión de Dropbox cerrada' : 'Signed out of Dropbox');
+                      }}
+                      className="hud-label h-[40px] cursor-pointer rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3.5 text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink-strong)]"
+                    >
+                      {isEs ? 'Desconectar' : 'Disconnect'}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={dropboxConnecting || busy}
+                    onClick={() => void handleConnectDropbox()}
+                    className="hud-label h-[40px] shrink-0 cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[var(--invert-fg)] hover:opacity-90 disabled:opacity-50"
+                  >
+                    {dropboxConnecting
+                      ? isEs
+                        ? 'Conectando...'
+                        : 'Connecting...'
+                      : dropboxToken
+                        ? isEs
+                          ? 'Actualizar carpetas'
+                          : 'Refresh folders'
+                        : isEs
+                          ? 'Conectar con Dropbox'
+                          : 'Connect Dropbox'}
+                  </button>
+                </div>
+              </div>
 
-          <p className="mt-3 border border-[var(--badge-warn)]/35 bg-[var(--badge-warn-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--badge-warn)]">
-            {isEs ? (
-              <>
-                <strong>Importante:</strong> pon la carpeta de Google Drive en público —{' '}
-                <em>Compartir → Acceso general → &quot;Cualquier persona con el enlace&quot; (Lector)</em>. Si está privada, tus clientes no podrán ver ni descargar las fotos.
-              </>
-            ) : (
-              <>
-                <strong>Important:</strong> set your Google Drive folder to public —{' '}
-                <em>Share → General access → &quot;Anyone with the link&quot; (Viewer)</em>. Otherwise clients cannot view or download photos.
-              </>
-            )}
-          </p>
+              {dropboxFolders.length > 0 ? (
+                <div className="grid max-h-[240px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                  {dropboxFolders.map((folder) => (
+                    <button
+                      key={folder.id}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleSelectDropboxFolder(folder)}
+                      className="flex cursor-pointer items-center justify-between gap-2 rounded-[3px] border border-[var(--line)] bg-[var(--controls)] px-3 py-2.5 text-left text-[var(--ink)] transition-colors hover:border-[var(--line-strong)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <FolderOpen size={14} className="shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />
+                        <span className="truncate text-xs font-medium">{folder.pathDisplay}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
 
-          {showKeyBox ? (
+              <details className="border-t border-[var(--line)] pt-3">
+                <summary className="hud-label cursor-pointer list-none text-[10px] text-[var(--muted)] hover:text-[var(--ink-strong)]">
+                  {isEs ? '¿Prefieres pegar enlaces directos de Dropbox?' : 'Prefer to paste direct Dropbox links?'}
+                </summary>
+                <form onSubmit={(e) => void handleImportDropbox(e)} className="mt-3 space-y-2.5">
+                  <textarea
+                    rows={3}
+                    value={externalUrlInput}
+                    onChange={(e) => setExternalUrlInput(e.target.value)}
+                    placeholder="https://www.dropbox.com/scl/fi/.../photo.jpg?rlkey=...&dl=0"
+                    className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
+                  />
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      type="password"
+                      value={dropboxTokenInput}
+                      onChange={(e) => setDropboxTokenInput(e.target.value)}
+                      placeholder={isEs ? 'Token manual (opcional)' : 'Manual token (optional)'}
+                      className="min-w-0 flex-1 rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="hud-label h-[38px] shrink-0 cursor-pointer rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-4 text-[var(--ink-strong)] hover:bg-[var(--wash-hover)] disabled:opacity-50"
+                    >
+                      {isEs ? 'Cargar enlaces' : 'Load links'}
+                    </button>
+                  </div>
+                </form>
+              </details>
+            </div>
+          ) : source === 'pcloud' ? (
+            <form onSubmit={(e) => void handleImportPcloud(e)} className="mt-5 space-y-3 border border-[var(--line)] bg-[var(--sunken)]/70 p-4">
+              <div>
+                <p className="text-sm font-medium text-[var(--ink-strong)]">
+                  {isEs ? 'Importar carpeta compartida de pCloud' : 'Import shared pCloud folder'}
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--muted)]">
+                  {isEs
+                    ? 'Pega el enlace público de tu carpeta de pCloud (u.pcloud.link o e.pcloud.link). No requiere API Key.'
+                    : 'Paste your public pCloud folder link (u.pcloud.link or e.pcloud.link). Zero API Key required.'}
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="url"
+                  value={externalUrlInput}
+                  onChange={(e) => setExternalUrlInput(e.target.value)}
+                  placeholder="https://e.pcloud.link/publink/show?code=..."
+                  className="min-w-0 flex-1 rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
+                />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="hud-label h-[40px] shrink-0 cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[var(--invert-fg)] hover:opacity-90 disabled:opacity-50"
+                >
+                  {busy ? (isEs ? 'Importando...' : 'Importing...') : isEs ? 'Importar pCloud' : 'Import pCloud'}
+                </button>
+              </div>
+            </form>
+          ) : source === 'webdav' ? (
+            <form onSubmit={(e) => void handleImportWebdav(e)} className="mt-5 space-y-3 border border-[var(--line)] bg-[var(--sunken)]/70 p-4">
+              <div>
+                <p className="text-sm font-medium text-[var(--ink-strong)]">
+                  {isEs ? 'Importar carpeta pública de NAS / Nextcloud' : 'Import public NAS / Nextcloud folder'}
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--muted)]">
+                  {isEs
+                    ? 'Pega solo el enlace compartido público de tu Nextcloud / ownCloud (ej. https://tu-nas.com/s/...).'
+                    : 'Paste only your public Nextcloud / ownCloud share link (e.g. https://your-nas.com/s/...).'}
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="url"
+                  value={externalUrlInput}
+                  onChange={(e) => setExternalUrlInput(e.target.value)}
+                  placeholder="https://cloud.yourdomain.com/s/AbCdEf123"
+                  className="min-w-0 flex-1 rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
+                />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="hud-label h-[40px] shrink-0 cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[var(--invert-fg)] hover:opacity-90 disabled:opacity-50"
+                >
+                  {busy ? (isEs ? 'Importando...' : 'Importing...') : isEs ? 'Importar NAS' : 'Import NAS'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={(e) => void handleImportR2(e)} className="mt-5 space-y-3 border border-[var(--line)] bg-[var(--sunken)]/70 p-4">
+              <div>
+                <p className="text-sm font-medium text-[var(--ink-strong)]">
+                  {isEs ? 'Más: Cloudflare R2 / AWS S3 / Backblaze B2 / Wasabi' : 'More: Cloudflare R2 / AWS S3 / Backblaze B2 / Wasabi'}
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--muted)]">
+                  {isEs
+                    ? 'Pega la URL pública de cualquier bucket compatible con S3 (con listado XML) o URLs directas de imágenes (una por línea).'
+                    : 'Paste the public URL of any S3-compatible bucket (with XML listing) or direct image URLs (one per line).'}
+                </p>
+              </div>
+              <textarea
+                rows={3}
+                value={externalUrlInput}
+                onChange={(e) => setExternalUrlInput(e.target.value)}
+                placeholder="https://pub-yourbucket.r2.dev"
+                className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2 font-mono-ui text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="hud-label h-[40px] cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-5 text-[var(--invert-fg)] hover:opacity-90 disabled:opacity-50"
+              >
+                {busy ? (isEs ? 'Importando...' : 'Importing...') : isEs ? 'Importar R2 / S3' : 'Import R2 / S3'}
+              </button>
+            </form>
+          )}
+
+          {source === 'gdrive' && showKeyBox ? (
             <div className="mt-4 space-y-3 border border-[var(--line)] bg-[var(--sunken)]/70 p-4">
               <label className="block">
                 <span className="hud-label mb-1 block text-[10px] text-[var(--accent-ink)]">
@@ -1870,7 +2563,20 @@ export function StudioApp() {
               </label>
 
               <div className="space-y-2 border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)]">
-                <p className="hud-label text-[10px] text-[var(--ink)]">Cómo conseguir tu API Key gratis (1 minuto):</p>
+                <p className="rounded-[3px] border border-[var(--accent)]/35 bg-[var(--wash-selected)] px-3 py-2 text-xs text-[var(--ink-strong)]">
+                  {isEs ? (
+                    <>
+                      <strong>Nota:</strong> si inicias sesión arriba con <strong>Conectar con Google Drive</strong>, <strong>no hace falta hacer nada de esto</strong>. Solo es necesario si pegas enlaces manualmente sin iniciar sesión.
+                    </>
+                  ) : (
+                    <>
+                      <strong>Note:</strong> if you sign in above with <strong>Connect Google Drive</strong>, <strong>you can skip all of this</strong>. It is only needed when pasting folder links manually without signing in.
+                    </>
+                  )}
+                </p>
+                <p className="hud-label text-[10px] text-[var(--ink)]">
+                  {isEs ? 'Cómo conseguir tu API Key gratis (1 minuto):' : 'How to get a free API Key (1 minute):'}
+                </p>
                 <ol className="list-decimal space-y-1 pl-4 leading-relaxed">
                   <li>
                     Abre{' '}
@@ -2168,6 +2874,11 @@ export function StudioApp() {
               {!editingSlug ? (
                 <input
                   type="text"
+                  name="gallery-custom-slug"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-form-type="other"
                   value={customSlug}
                   onChange={(e) => setCustomSlug(e.target.value)}
                   placeholder={isEs ? 'Alias opcional (ej. boda-valeria)' : 'Optional slug (e.g. valeria-wedding)'}
@@ -2177,11 +2888,16 @@ export function StudioApp() {
 
               <div className={editingSlug ? 'sm:col-span-8' : 'sm:col-span-5'}>
                 <input
-                  type="password"
+                  type="text"
+                  name="gallery-edit-pin"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-form-type="other"
                   value={editPassword}
                   onChange={(e) => setEditPassword(e.target.value)}
                   placeholder={isEs ? 'Contraseña de edición (mín. 4 caracteres)' : 'Edit password (min. 4 chars)'}
-                  className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
+                  className="gc-masked-input w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
                 />
               </div>
 

@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Added
 
 - **Configurable Cover/Hero Layouts & Tighter Gallery Grid**:
@@ -36,6 +38,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
   - Enabled `#![windows_subsystem = "windows"]` in `crates/gallery-desktop/src/main.rs` so `GalleryCraft-Desktop.exe` launches cleanly as a GUI app without opening a console (`cmd`) window.
   - Reordered `LandingHome.tsx` hero so the client finder (**Looking for a gallery?**) sits on top, followed below a subtle divider by **Are you a photographer?** (`Open Studio`, `View Example`, `Desktop (Win)`).
   - Upgraded `Lightbox.tsx`, `DriveImage.tsx`, and `tokens.css` for mobile fullscreen viewing: replaced mobile arrow buttons with an animated swipe guide pill (`gc-swipe-hint-anim`), added live finger-tracking swipe transitions (`triggerSwipeNavigate`), preloaded the next 2 photos (plus previous 1) at `2000px`, and added a centered loading spinner (`showLoader`) while images load.
+  - Added multi-provider support (**OneDrive**, **Dropbox**, **Cloudflare R2 / S3**) across schema (`schemas/gallery.schema.json`, `crates/gallery-schema`, `types.ts`, `schema.ts`), Rust (`crates/gallery-providers/src/{onedrive,dropbox,r2}.rs`), and Web/Desktop Studio (`SourcePicker.tsx`, `providers.ts`, `StudioApp.tsx`).
+  - Added 1-click **Dropbox OAuth 2.0 PKCE** sign-in and folder picker for both Web (`dropbox-oauth.ts`, `PUBLIC_DROPBOX_APP_KEY`) and Desktop (`POST /local/oauth/dropbox/start` in `crates/gallery-desktop/src/server.rs`, opening system browser on loopback `127.0.0.1:48123` without storing any client secret).
+  - Updated `LandingHome.tsx` hero copy to multi-cloud (removing Drive-only wording) and added visual provider badges with SVG logos for **Google Drive**, **Dropbox**, **OneDrive**, and **Cloudflare R2**; suppressed browser password-manager popups/email autofill in `StudioApp.tsx` and `UnlockDialog.tsx` via `.gc-masked-input`.
+  - Redesigned the `How does it work?` section in `LandingHome.tsx` with brutalist `corner-ticks` cards and visual mini-mockups (multi-cloud source picker, live `/demo/` cover + favorites preview, and `/g/` short-link + `.zip` delivery bar).
+  - Extended duplicate-folder detection (`findGalleryByDriveFolder` + `UnlockDialog` / Desktop 1-click Quick Edit) to **Dropbox** (`dropbox:<id>`) and **OneDrive** (`onedrive:<url>`), and removed the redundant Drive-only button from Desktop Home.
+  - Moved the manual Google Drive visibility note inside the manual-link `<details>` section in `StudioApp.tsx` (since OAuth now detects private folders and offers 1-click Make Public) and updated `PUT /api/galleries/[slug]` (`[slug.ts]`, `providers.ts`) to persist `driveFolderId` on edit.
+  - Eliminated masonry column reflow/jumping while photos load (`GalleryApp.tsx` switched from CSS `columns` to fixed-index Flex columns `grid-cols-2 lg:grid-cols-4`), and enabled `include_media_info: true` in `dropbox-oauth.ts` so Dropbox photos store exact dimensions (`width` × `height`).
+  - Added persistent offline Dropbox sessions in Desktop (`token_access_type=offline`, saving `dropbox_refresh_token` in `%APPDATA%\GalleryCraft\config.json` and auto-refreshing via `POST /local/oauth/dropbox/refresh` so photographers stay signed in across restarts).
+  - Marked **OneDrive** as `Coming Soon` in `SourcePicker.tsx` and `LandingHome.tsx` until Microsoft Graph Entra OAuth is configured, keeping **Google Drive**, **Dropbox**, and **Cloudflare R2 / S3** active.
+  - Promoted **Dropbox** to first/default source in `SourcePicker.tsx`, `StudioApp.tsx`, and `LandingHome.tsx`, and marked **Google Drive** as `OAUTH PENDING` while keeping full support for user-supplied API Keys and manual folder links.
+  - Added **pCloud** (`pcloud.rs`, `fetchPcloudSharedPhotos`) and **NAS / Nextcloud WebDAV** (`webdav.rs`, `fetchNextcloudSharedPhotos`) public-link providers across schema, Rust crates, and Studio, and expanded the S3-compatible card to cover Cloudflare R2, AWS S3, Backblaze B2, and Wasabi.
+  - Added GalleryCraft window logo icon (`gallerycraft-logo-120.png` decoded via `png` crate in `crates/gallery-desktop/src/main.rs`), bumped workspace & web versions to `0.2.0`, and updated `README.md` with full multi-cloud & Desktop documentation.
   - Added dedicated Desktop Studio mode (`?desktop=1` in `TopBar.tsx` and `StudioApp.tsx`, hiding web `GALLERY`/`/` navigation), a full **Desktop Home / Dashboard** (`desktopView === 'home'`) with **+ New Gallery**, **Import existing**, Drive connection status, and gallery cards, plus a persistent local vault (`crates/gallery-desktop/src/vault.rs` in `%APPDATA%\GalleryCraft\vault.json`, exposed at `/local/vault`) for **1-click Quick Edit** without re-typing passwords.
   - Added Vitest coverage for `hero_layout` validation, default fallback, and Spanish date formatting in `tests/core.test.ts`.
 

@@ -25,7 +25,7 @@
     },
     "provider": {
       "type": "string",
-      "enum": ["gdrive", "r2", "s3", "static", "demo"],
+      "enum": ["gdrive", "r2", "s3", "onedrive", "dropbox", "pcloud", "webdav", "static", "demo"],
       "description": "Backing storage provider."
     },
     "cover_id": {

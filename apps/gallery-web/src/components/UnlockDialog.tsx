@@ -102,12 +102,16 @@ export function UnlockDialog({
           </span>
           <input
             ref={inputRef}
-            type="password"
+            type="text"
+            name="gallery-edit-pin"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder={isEs ? 'Introduce tu contraseña' : 'Enter your password'}
-            autoComplete="current-password"
-            className="w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-sm text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
+            autoComplete="off"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-form-type="other"
+            className="gc-masked-input w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2.5 text-sm text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
           />
         </label>
 

@@ -142,7 +142,11 @@ export function DriveImage({
       onLoad={handleLoad}
       onError={handleError}
       onDoubleClick={onDoubleClick}
-      className={className}
+      className={
+        showLoader
+          ? `${className ?? ''} transition-opacity duration-200 ${loaded ? 'opacity-100' : 'opacity-0'}`
+          : className
+      }
       style={mergedStyle}
     />
   );
@@ -152,14 +156,14 @@ export function DriveImage({
   }
 
   return (
-    <div className="relative flex items-center justify-center">
+    <div className="relative flex min-h-[220px] min-w-[220px] items-center justify-center">
       {!loaded ? (
         <div
           aria-label="Cargando imagen"
           className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
         >
-          <div className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-[#0a0a0c]/80 backdrop-blur-sm">
-            <Loader2 size={20} className="animate-spin text-[#2d81ff]" aria-hidden="true" />
+          <div className="flex h-11 w-11 shrink-0 aspect-square items-center justify-center rounded-full border border-white/15 bg-[#0a0a0c]/85 backdrop-blur-sm">
+            <Loader2 size={20} className="shrink-0 animate-spin text-[#2d81ff]" aria-hidden="true" />
           </div>
         </div>
       ) : null}

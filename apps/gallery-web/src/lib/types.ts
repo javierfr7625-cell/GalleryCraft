@@ -1,4 +1,4 @@
-export type StorageProvider = 'gdrive' | 'r2' | 's3' | 'static' | 'demo';
+export type StorageProvider = 'gdrive' | 'r2' | 's3' | 'onedrive' | 'dropbox' | 'pcloud' | 'webdav' | 'static' | 'demo';
 
 export type HeroLayout = 'center' | 'left' | 'split' | 'frame' | 'editorial' | 'classic';
 

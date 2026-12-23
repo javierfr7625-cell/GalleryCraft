@@ -97,10 +97,16 @@ export async function onRequestPut(context: PagesContext<{ slug: string }>): Pro
   }
 
   const manifest = validated.data;
+  const folderId =
+    typeof (envelope as { driveFolderId?: unknown }).driveFolderId === 'string' &&
+    (envelope as { driveFolderId: string }).driveFolderId.trim().length > 0
+      ? (envelope as { driveFolderId: string }).driveFolderId.trim()
+      : null;
+
   await context.env.DB.prepare(
-    'UPDATE galleries SET title = ?1, date = ?2, provider = ?3, manifest_json = ?4 WHERE slug = ?5'
+    'UPDATE galleries SET title = ?1, date = ?2, provider = ?3, manifest_json = ?4, drive_folder_id = COALESCE(?5, drive_folder_id) WHERE slug = ?6'
   )
-    .bind(manifest.title, manifest.date, manifest.provider, JSON.stringify(manifest), slug)
+    .bind(manifest.title, manifest.date, manifest.provider, JSON.stringify(manifest), folderId, slug)
     .run();
 
   const origin = new URL(context.request.url).origin;

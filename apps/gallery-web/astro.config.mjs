@@ -7,5 +7,14 @@ export default defineConfig({
   integrations: [react()],
   vite: {
     plugins: [tailwindcss()],
+    server: {
+      proxy: {
+        '/api': {
+          target: 'https://gallerycraft.pages.dev',
+          changeOrigin: true,
+          secure: true,
+        },
+      },
+    },
   },
 });

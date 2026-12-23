@@ -22,6 +22,14 @@ pub enum StorageProvider {
   Gdrive,
   R2,
   S3,
+  #[serde(rename = "onedrive")]
+  OneDrive,
+  #[serde(rename = "dropbox")]
+  Dropbox,
+  #[serde(rename = "pcloud")]
+  PCloud,
+  #[serde(rename = "webdav")]
+  WebDav,
   Static,
   Demo,
 }

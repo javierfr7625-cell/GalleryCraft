@@ -1,8 +1,8 @@
 import React from 'react';
-import { Cloud, Database, FolderArchive } from 'lucide-react';
+import { Cloud, Database, HardDrive } from 'lucide-react';
 import { useLang } from '../lib/i18n';
 
-export type SourceId = 'gdrive' | 'r2' | 'onedrive' | 'dropbox';
+export type SourceId = 'gdrive' | 'r2' | 'onedrive' | 'dropbox' | 'pcloud' | 'webdav';
 
 interface SourcePickerProps {
   selected: SourceId;
@@ -28,25 +28,61 @@ interface SourceDef {
   description: string;
   descriptionEs: string;
   available: boolean;
+  badge?: string;
+  badgeEs?: string;
   icon: React.ReactNode;
 }
 
+function DropboxIcon() {
+  return (
+    <svg width="21" height="19" viewBox="0 0 24 22" fill="#0061ff" aria-hidden="true">
+      <path d="M6 0 0 3.8 6 7.6 12 3.8 6 0zm12 0-6 3.8 6 3.8 6-3.8L18 0zM0 11.4 6 15.2l6-3.8-6-3.8-6 3.8zm18-3.8-6 3.8 6 3.8 6-3.8-6-3.8zM6 16.5l6 3.8 6-3.8-6-3.8-6 3.8z" />
+    </svg>
+  );
+}
+
 const SOURCES: SourceDef[] = [
+  {
+    id: 'dropbox',
+    name: 'Dropbox',
+    description: 'Connect your account and pick a folder',
+    descriptionEs: 'Conecta tu cuenta y elige carpeta',
+    available: true,
+    icon: <DropboxIcon />,
+  },
   {
     id: 'gdrive',
     name: 'Google Drive',
     description: 'Connect your account and pick a folder',
     descriptionEs: 'Conecta tu cuenta y elige carpeta',
     available: true,
+    badge: 'OAUTH PENDING',
+    badgeEs: 'PENDIENTE OAUTH',
     icon: <GoogleDriveIcon />,
   },
   {
     id: 'r2',
-    name: 'Cloudflare R2 / S3',
-    description: 'Zero-egress object storage buckets',
-    descriptionEs: 'Buckets sin límites de cuota',
-    available: false,
-    icon: <Database size={20} strokeWidth={1.6} className="text-[var(--faint)]" aria-hidden="true" />,
+    name: 'Cloudflare R2 / S3+',
+    description: 'R2, AWS S3, Backblaze B2, Wasabi',
+    descriptionEs: 'R2, S3, Backblaze B2, Wasabi',
+    available: true,
+    icon: <Database size={20} strokeWidth={1.6} className="text-[var(--accent-ink)]" aria-hidden="true" />,
+  },
+  {
+    id: 'pcloud',
+    name: 'pCloud',
+    description: 'Public pCloud shared folders',
+    descriptionEs: 'Enlaces compartidos de pCloud',
+    available: true,
+    icon: <Cloud size={20} strokeWidth={1.6} className="text-[#17becc]" aria-hidden="true" />,
+  },
+  {
+    id: 'webdav',
+    name: 'NAS / Nextcloud',
+    description: 'Public WebDAV / Nextcloud links',
+    descriptionEs: 'Enlaces públicos de NAS / Nextcloud',
+    available: true,
+    icon: <HardDrive size={20} strokeWidth={1.6} className="text-[var(--accent-ink)]" aria-hidden="true" />,
   },
   {
     id: 'onedrive',
@@ -55,14 +91,6 @@ const SOURCES: SourceDef[] = [
     descriptionEs: 'Carpetas de Microsoft 365',
     available: false,
     icon: <Cloud size={20} strokeWidth={1.6} className="text-[var(--faint)]" aria-hidden="true" />,
-  },
-  {
-    id: 'dropbox',
-    name: 'Dropbox',
-    description: 'Shared Dropbox photo folders',
-    descriptionEs: 'Enlaces compartidos de Dropbox',
-    available: false,
-    icon: <FolderArchive size={20} strokeWidth={1.6} className="text-[var(--faint)]" aria-hidden="true" />,
   },
 ];
 
@@ -74,7 +102,7 @@ export function SourcePicker({ selected, onSelect }: SourcePickerProps) {
     <div
       role="radiogroup"
       aria-label={isEs ? 'Elige tu fuente de fotos' : 'Choose your photo source'}
-      className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+      className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
     >
       {SOURCES.map((source) => {
         const isSelected = selected === source.id;
@@ -98,12 +126,24 @@ export function SourcePicker({ selected, onSelect }: SourcePickerProps) {
               {source.icon}
               <span
                 className={`hud-label rounded-[3px] border px-1.5 py-0.5 text-[9px] ${
-                  source.available
-                    ? 'border-[var(--accent)]/50 text-[var(--accent-ink)]'
-                    : 'border-[var(--line)] text-[var(--faint)]'
+                  source.badge
+                    ? 'border-[var(--badge-warn)]/50 text-[var(--badge-warn)]'
+                    : source.available
+                      ? 'border-[var(--accent)]/50 text-[var(--accent-ink)]'
+                      : 'border-[var(--line)] text-[var(--faint)]'
                 }`}
               >
-                {source.available ? (isEs ? 'DISPONIBLE' : 'AVAILABLE') : isEs ? 'PRÓXIMAMENTE' : 'COMING SOON'}
+                {source.badge
+                  ? isEs
+                    ? source.badgeEs ?? source.badge
+                    : source.badge
+                  : source.available
+                    ? isEs
+                      ? 'DISPONIBLE'
+                      : 'AVAILABLE'
+                    : isEs
+                      ? 'PRÓXIMAMENTE'
+                      : 'COMING SOON'}
               </span>
             </div>
             <div>

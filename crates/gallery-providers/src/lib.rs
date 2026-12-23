@@ -10,7 +10,12 @@
   clippy::unreachable
 )]
 
+pub mod dropbox;
 pub mod gdrive;
 pub mod gdrive_api;
 pub mod gdrive_client;
+pub mod onedrive;
+pub mod pcloud;
+pub mod r2;
 pub mod shortlink;
+pub mod webdav;

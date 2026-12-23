@@ -1,8 +1,9 @@
 # GalleryCraft
 
-Open-source photo gallery delivery platform **inspired by [ArtCraft](https://github.com/storytold)** (`storytold`), built for photographers who already deliver photos via **Google Drive** and want a fast, clean client experience without paywalls or client logins.
+Open-source, zero-server-media photo gallery delivery platform **inspired by [ArtCraft](https://github.com/storytold)** (`storytold`). Turn folders from **Dropbox**, **Google Drive**, **Cloudflare R2 / S3 / Backblaze B2 / Wasabi**, **pCloud**, or **NAS / Nextcloud (WebDAV)** into fast, client-ready galleries with zero client logins.
 
-- **Live App**: https://gallerycraft.pages.dev
+- **Live Web App**: https://gallerycraft.pages.dev
+- **Desktop Portable (Windows x64)**: https://gallerycraft.pages.dev/downloads/GalleryCraft-Desktop-win-x64.zip
 - **Live Example Gallery**: https://gallerycraft.pages.dev/?s=gyJSKS
 - **Built-in Demo**: https://gallerycraft.pages.dev/g/ejemplo
 
@@ -10,17 +11,30 @@ Open-source photo gallery delivery platform **inspired by [ArtCraft](https://git
 
 ## Why GalleryCraft?
 
-Photographers using **LightCraft** as a fast, free alternative to traditional photo suites often run into restrictive limits on commercial gallery platforms when sharing client galleries. Since many photographers already upload deliverables to Google Drive anyway, **GalleryCraft** turns a Drive folder directly into a custom, shareable gallery link.
+Photographers using **LightCraft** or open-source workflows often hit restrictive storage quotas and paywalls on commercial gallery platforms. Since you already store deliverables in cloud storage or your own NAS, **GalleryCraft** connects directly to your existing folders and generates a custom `/g/<slug>` gallery link in seconds—without duplicating or hosting high-resolution photos on our servers.
+
+## Supported Cloud Providers
+
+| Provider               | Connection Method                                                         | Status      |
+|------------------------|---------------------------------------------------------------------------|-------------|
+| **Dropbox**            | 1-click OAuth 2.0 PKCE + persistent Desktop session                       | Available   |
+| **Google Drive**       | OAuth 2.0 PKCE (`OAUTH PENDING` verification) or API Key / folder link    | Available   |
+| **Cloudflare R2 / S3+**| Public S3 `ListObjectsV2` XML (`R2`, `S3`, `B2`, `Wasabi`) or direct URLs | Available   |
+| **pCloud**             | Public share link (`u.pcloud.link` / `e.pcloud.link`)                     | Available   |
+| **NAS / Nextcloud**    | Public WebDAV share link (`/s/<token>`)                                   | Available   |
+| **OneDrive**           | Microsoft Graph OAuth (Entra ID)                                          | Coming Soon |
 
 ## Key Features
 
-- **No accounts needed**: Neither photographers nor clients have to sign up or log in to view, favorite, or download photos.
-- **Easy Google Drive setup**: Sign in with **"Connect Google Drive"** to browse your folders (with 1-click **Make public now** if a folder is private), or paste a folder link with a Drive API key.
-- **Sovereign media**: High-resolution originals stay in your Google Drive; GalleryCraft never stores your photos on its servers.
-- **Lightweight & cheap to run**: Powered by **Cloudflare Pages + D1 (SQLite)** storing only the gallery slug, basic metadata, cover layout preset, and a salted PBKDF2-SHA256 edit-password hash (just a few kilobytes per gallery). Easy to fork and connect to your own database.
-- **Customizable covers & pure photo grid**: 6 cover/hero presets (`Center`, `Left`, `Split`, `Frame`, `Rule`, `Classic`), 4-column desktop / 2-column mobile masonry & square grid, fullscreen `<dialog>` Lightbox (zoom, pan, keyboard nav, touch swipe), `localStorage` favorites, WhatsApp/Email export, and `EN / ES` language toggle.
-- **Desktop app (early WIP)**: Native Rust `egui` app in `crates/gallery-desktop` for photographers (under active development).
-- **Planned providers**: Future adapters for **Cloudflare R2 / S3**, **OneDrive**, and **Dropbox**.
+- **Zero client accounts**: Clients open `/g/<slug>` directly without signing up or logging in.
+- **Sovereign media**: High-resolution originals remain in your cloud/NAS; **Cloudflare Pages + D1 (SQLite)** stores only the lightweight manifest, cover preset, and salted PBKDF2-SHA256 edit-password hash.
+- **Client-side `.zip` download**: Visitors can download the entire gallery as a `.zip` directly in-browser (`fflate`) with zero server bandwidth cost.
+- **Customizable covers & pure photo grid**: 6 cover/hero presets (`Center`, `Left`, `Split`, `Frame`, `Rule`, `Classic`), fixed-column masonry & square grid (zero layout reflow while loading), fullscreen `<dialog>` Lightbox with native mobile carousel swipe, next-2 photo preloading, zoom/pan, `localStorage` favorites, WhatsApp/Email export, and `EN / ES` toggle.
+- **GalleryCraft Desktop (`v0.2.0`)**: Native Rust + WebView2 (`tao` + `wry`) app embedding the full Studio UI with:
+  - **Desktop Home & Local Vault** (`%APPDATA%\GalleryCraft\vault.json`) with cover thumbnails and **1-click Quick Edit** (saved edit passwords).
+  - **Link Health Checker & Cleaner** (`Check links` / `Clean broken`) to detect deleted or private folders and clean D1 + local vault in one click.
+  - **System-browser PKCE OAuth** for Google Drive and persistent offline **Dropbox** sessions (`refresh_token`).
+  - **Live in-app preview** while building galleries.
 
 ---
 
@@ -33,9 +47,9 @@ npm test
 npm run dev
 ```
 
-- `/` — Landing page & client gallery finder (`?s=<slug>` or `?g=<token>`).
+- `/` — Multi-cloud landing page, client gallery finder (`?s=<slug>` or `?g=<token>`), visual 3-step showcase, and Desktop download.
 - `/g/ejemplo` — Built-in 16-plate editorial demo gallery.
-- `/studio` — Photographer Studio: connect Google Drive, refresh/reorder photos, pick cover photo & hero layout, set an edit password, and publish a short `/g/<slug>` link.
+- `/studio` — Photographer Studio: connect Dropbox/Drive/R2/pCloud/NAS, preview live, pick cover & hero layout, set an edit password, and publish `/g/<slug>`.
 - `/privacy` & `/terms` — Privacy Policy and Terms of Service.
 
 ## Rust Workspace
@@ -43,9 +57,14 @@ npm run dev
 Aligned with ArtCraft/LightCraft conventions (`rustfmt.toml`, `clippy.toml`, `#![forbid(unsafe_code)]`, strict Clippy lints):
 
 - `crates/gallery-schema` — L0 data contract & validator (`chrono`, `serde`, `thiserror`)
-- `crates/gallery-providers` — L1 Google Drive OAuth PKCE client, folder scanner, and compact `?g=` shortlink codec
+- `crates/gallery-providers` — L1 adapters for `gdrive`, `dropbox`, `onedrive`, `pcloud`, `r2` (S3 XML), `webdav` (Nextcloud/NAS), and compact `?g=` shortlink codec
 - `crates/gallery-cli` — CLI validator entrypoint
-- `crates/gallery-desktop` — Early WIP native `eframe`/`egui` desktop app for photographers
+- `crates/gallery-desktop` — Native Rust + WebView2 (`tao` + `wry` + `include_dir`) desktop studio with local vault & OAuth loopback server
+
+```bash
+cargo test --workspace
+cargo build --release -p gallery-desktop
+```
 
 ## Documentation & Governance
 
@@ -56,7 +75,7 @@ Aligned with ArtCraft/LightCraft conventions (`rustfmt.toml`, `clippy.toml`, `#!
 | `task.md`                     | Step-by-step milestone tracker across Phases 0–4               |
 | `CHANGELOG.md`                | Running record of every change made                            |
 | `schemas/gallery.schema.json` | JSON Schema Draft 2020-12 contract for `gallery.json` v1.0     |
-| `docs/ATTRIBUTION.md`         | Font, asset, and demo gallery provenance                       |
+| `docs/ATTRIBUTION.md`         | Font, asset, and demo provenance                       |
 
 ## License
 

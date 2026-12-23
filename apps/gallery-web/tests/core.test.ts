@@ -3,11 +3,18 @@ import { DEMO_MANIFEST } from '../src/lib/demo';
 import {
   buildDriveDownloadUrl,
   buildDriveThumbUrl,
+  buildDropboxDownloadUrl,
+  buildDropboxRawUrl,
   buildThumbFallbackChain,
+  encodeOneDriveShareToken,
   extractDriveId,
   extractGallerySlug,
+  extractPcloudCode,
   isDriveFolderUrl,
   parseDriveFolderFiles,
+  parseNextcloudShareUrl,
+  parseS3ListXml,
+  parseWebdavPropfindXml,
   resolveManifestUrl,
 } from '../src/lib/providers';
 import { flattenPhotos, validateManifest } from '../src/lib/schema';
@@ -209,5 +216,35 @@ describe('share formatters & compact shortlink codec', () => {
 
     const withBadLayout = validateManifest({ ...DEMO_MANIFEST, hero_layout: 'bogus' });
     expect(withBadLayout.ok).toBe(false);
+  });
+
+  it('supports OneDrive, Dropbox, and Cloudflare R2 / S3 provider helpers', () => {
+    const token = encodeOneDriveShareToken('https://1drv.ms/f/s!TestShare');
+    expect(token.startsWith('u!')).toBe(true);
+    expect(token.includes('=')).toBe(false);
+
+    const dbx = 'https://www.dropbox.com/scl/fi/abc/photo.jpg?rlkey=xyz&dl=0';
+    expect(buildDropboxRawUrl(dbx)).toBe('https://www.dropbox.com/scl/fi/abc/photo.jpg?rlkey=xyz&raw=1');
+    expect(buildDropboxDownloadUrl(dbx)).toBe('https://www.dropbox.com/scl/fi/abc/photo.jpg?rlkey=xyz&dl=1');
+
+    const xml = '<ListBucketResult><Contents><Key>boda/01.jpg</Key></Contents><Contents><Key>boda/info.txt</Key></Contents></ListBucketResult>';
+    const r2Photos = parseS3ListXml(xml, 'https://pub-demo.r2.dev/');
+    expect(r2Photos).toHaveLength(1);
+    expect(r2Photos[0]?.download_url).toBe('https://pub-demo.r2.dev/boda/01.jpg');
+
+    expect(validateManifest({ ...DEMO_MANIFEST, provider: 'onedrive' }).ok).toBe(true);
+    expect(validateManifest({ ...DEMO_MANIFEST, provider: 'dropbox' }).ok).toBe(true);
+    expect(validateManifest({ ...DEMO_MANIFEST, provider: 'pcloud' }).ok).toBe(true);
+    expect(validateManifest({ ...DEMO_MANIFEST, provider: 'webdav' }).ok).toBe(true);
+
+    expect(extractPcloudCode('https://e.pcloud.link/publink/show?code=XZTest123')).toBe('XZTest123');
+    expect(parseNextcloudShareUrl('https://nas.demo.com/s/Token99')).toEqual({
+      base: 'https://nas.demo.com',
+      token: 'Token99',
+    });
+    const davXml = '<d:multistatus><d:response><d:href>/public.php/webdav/01.jpg</d:href></d:response></d:multistatus>';
+    const davPhotos = parseWebdavPropfindXml(davXml, 'https://nas.demo.com/s/Token99');
+    expect(davPhotos).toHaveLength(1);
+    expect(davPhotos[0]?.download_url).toBe('https://nas.demo.com/s/Token99/download?path=%2F&files=01.jpg');
   });
 });

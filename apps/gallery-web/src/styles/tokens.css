@@ -206,6 +206,11 @@ dialog::backdrop {
   }
 }
 
+/* Masked edit-PIN input without triggering browser login/password-manager popups */
+.gc-masked-input {
+  -webkit-text-security: disc;
+}
+
 @keyframes gc-tunnel-breathe {
   0%,
   100% {

@@ -49,7 +49,15 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
   const [activeSection, setActiveSection] = useState<string>('ALL');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [layout, setLayout] = useState<LayoutMode>('masonry');
+  const [masonryCols, setMasonryCols] = useState(4);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    const syncCols = () => setMasonryCols(window.innerWidth >= 1024 ? 4 : 2);
+    syncCols();
+    window.addEventListener('resize', syncCols);
+    return () => window.removeEventListener('resize', syncCols);
+  }, []);
   const [headerHidden, setHeaderHidden] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [zipping, setZipping] = useState(false);
@@ -566,19 +574,25 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
               </button>
             </div>
           ) : layout === 'masonry' ? (
-            <div className="columns-2 gap-1 sm:gap-1.5 lg:columns-4">
-              {visiblePhotos.map((photo, visibleIdx) => (
-                <GalleryTile
-                  key={photo.id}
-                  photo={photo}
-                  isFavorite={favorites.has(photo.id)}
-                  variant="masonry"
-                  onOpen={() => setLightboxIndex(visibleIdx)}
-                  onToggleFavorite={() => toggleFavorite(photo.id)}
-                  onDownload={() => triggerDownload(photo)}
-                  onImageLoad={() => setLoadedPhotosCount((c) => c + 1)}
-                  onImageFail={() => setFailedPhotosCount((c) => c + 1)}
-                />
+            <div className="grid grid-cols-2 items-start gap-1 sm:gap-1.5 lg:grid-cols-4">
+              {Array.from({ length: masonryCols }, (_, colIdx) => (
+                <div key={colIdx} className="flex min-w-0 flex-col">
+                  {visiblePhotos.map((photo, visibleIdx) =>
+                    visibleIdx % masonryCols === colIdx ? (
+                      <GalleryTile
+                        key={photo.id}
+                        photo={photo}
+                        isFavorite={favorites.has(photo.id)}
+                        variant="masonry"
+                        onOpen={() => setLightboxIndex(visibleIdx)}
+                        onToggleFavorite={() => toggleFavorite(photo.id)}
+                        onDownload={() => triggerDownload(photo)}
+                        onImageLoad={() => setLoadedPhotosCount((c) => c + 1)}
+                        onImageFail={() => setFailedPhotosCount((c) => c + 1)}
+                      />
+                    ) : null
+                  )}
+                </div>
               ))}
             </div>
           ) : (

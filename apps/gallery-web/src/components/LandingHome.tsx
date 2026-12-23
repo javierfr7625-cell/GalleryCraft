@@ -267,13 +267,40 @@ export function LandingHome({
             </h1>
 
             <p className="mt-4 text-lg font-semibold tracking-[-0.01em] text-[var(--ink-strong)] sm:text-[22px]">
-              {isEs ? 'Tus fotos de Drive, entregadas con estilo.' : 'Your Drive photos, delivered with style.'}
+              {isEs ? 'Tus fotos en la nube, entregadas con estilo.' : 'Your cloud photos, delivered with style.'}
             </p>
             <p className="mt-2.5 max-w-md text-xs leading-relaxed text-[var(--muted)] sm:text-sm">
               {isEs
-                ? 'Publica tu galería desde Google Drive en menos de un minuto. Sin cuentas para tus clientes y tus originales siempre en tu control.'
-                : 'Publish your gallery straight from Google Drive in under a minute. No client accounts required, and your originals stay under your control.'}
+                ? 'Convierte tus carpetas en una galería elegante en menos de un minuto. Sin cuentas para tus clientes y tus originales siempre bajo tu control.'
+                : 'Turn your cloud folders into a clean client gallery in under a minute. No client accounts required, and your originals stay under your control.'}
             </p>
+
+            {/* Visual Cloud Provider Badges */}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2" aria-label={isEs ? 'Proveedores compatibles' : 'Supported cloud providers'}>
+              <span className="hud-label inline-flex items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--panel)]/85 px-2.5 py-1 text-[10px] text-[var(--ink)] backdrop-blur-sm">
+                <svg width="13" height="12" viewBox="0 0 24 22" fill="#0061ff" aria-hidden="true">
+                  <path d="M6 0 0 3.8 6 7.6 12 3.8 6 0zm12 0-6 3.8 6 3.8 6-3.8L18 0zM0 11.4 6 15.2l6-3.8-6-3.8-6 3.8zm18-3.8-6 3.8 6 3.8 6-3.8-6-3.8zM6 16.5l6 3.8 6-3.8-6-3.8-6 3.8z" />
+                </svg>
+                Dropbox
+              </span>
+              <span className="hud-label inline-flex items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--panel)]/85 px-2.5 py-1 text-[10px] text-[var(--ink)] backdrop-blur-sm">
+                <svg width="13" height="12" viewBox="0 0 87.3 78" aria-hidden="true">
+                  <path d="M6.6 66.85 10.45 73.5c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8H0c0 1.55.4 3.1 1.2 4.5z" fill="#0066da" />
+                  <path d="M43.65 25 29.9 1.2c-1.35.8-2.5 1.9-3.3 3.3L1.2 48.5C.4 49.9 0 51.45 0 53h27.5z" fill="#00ac47" />
+                  <path d="M73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5H59.8l5.85 11.5z" fill="#ea4335" />
+                  <path d="M43.65 25 57.4 1.2C56.05.4 54.5 0 52.9 0H34.4c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d" />
+                  <path d="M59.8 53H27.5L13.75 76.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc" />
+                  <path d="M73.4 26.5 60.7 4.5c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25 59.8 53h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00" />
+                </svg>
+                Google Drive
+              </span>
+              <span className="hud-label inline-flex items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--panel)]/85 px-2.5 py-1 text-[10px] text-[var(--ink)] backdrop-blur-sm">
+                <svg width="14" height="11" viewBox="0 0 24 16" fill="#f38020" aria-hidden="true">
+                  <path d="M18.6 14H5.2A4.2 4.2 0 0 1 4.6 5.65 5.7 5.7 0 0 1 15.7 4.2a4.6 4.6 0 0 1 2.9 9.8z" />
+                </svg>
+                Cloudflare R2
+              </span>
+            </div>
 
             <div className="mt-7 w-full max-w-[430px]">
               <p className="hud-label mb-2 flex items-center justify-center gap-1.5 text-[10px] text-[var(--muted)]">
@@ -339,8 +366,8 @@ export function LandingHome({
 
             <p className="hud-label mt-7 text-[9px] tracking-[0.18em] text-[var(--faint)] sm:text-[10px]">
               {isEs
-                ? 'OPEN SOURCE · GOOGLE DRIVE · CLOUDFLARE D1 · SIN CUENTAS PARA CLIENTES'
-                : 'OPEN SOURCE · GOOGLE DRIVE · CLOUDFLARE D1 · ZERO CLIENT LOGINS'}
+                ? 'OPEN SOURCE · MULTI-NUBE · CLOUDFLARE D1 · SIN CUENTAS PARA CLIENTES'
+                : 'OPEN SOURCE · MULTI-CLOUD · CLOUDFLARE D1 · ZERO CLIENT LOGINS'}
             </p>
           </div>
 
@@ -363,72 +390,185 @@ export function LandingHome({
           </nav>
         </section>
 
-        {/* How it works */}
-        <section id="como-funciona" className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 sm:py-16">
-          <div className="mb-7">
-            <span className="hud-label text-[var(--accent-ink)]">{isEs ? 'Flujo' : 'Workflow'}</span>
-            <h2 className="font-display mt-1.5 text-2xl text-[var(--ink-strong)] sm:text-3xl">
-              {isEs ? '¿Cómo funciona?' : 'How does it work?'}
-            </h2>
+        {/* How it works — visual brutalist workflow showcase */}
+        <section id="como-funciona" className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6 sm:py-20">
+          <div className="mb-10 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--line)] pb-6">
+            <div>
+              <span className="hud-label text-[var(--accent-ink)]">{isEs ? 'FLUJO DE TRABAJO · 3 PASOS' : 'WORKFLOW · 3 STEPS'}</span>
+              <h2 className="font-display mt-1.5 text-3xl text-[var(--ink-strong)] sm:text-4xl">
+                {isEs ? '¿Cómo funciona?' : 'How does it work?'}
+              </h2>
+              <p className="mt-2 max-w-xl text-sm text-[var(--muted)]">
+                {isEs
+                  ? 'De tu carpeta en la nube a una galería lista para entregar en menos de un minuto. Sin subir copias a nuestros servidores.'
+                  : 'From your cloud folder to a client-ready gallery in under a minute. Zero duplicate uploads to our servers.'}
+              </p>
+            </div>
+            <a
+              href="/g/ejemplo"
+              className="hud-label inline-flex h-[36px] items-center gap-2 rounded-[3px] border border-[var(--line-strong)] bg-[var(--controls)] px-4 text-[10px] text-[var(--ink-strong)] no-underline hover:bg-[var(--wash-hover)]"
+            >
+              <LayoutGrid size={13} aria-hidden="true" />
+              {isEs ? 'Ver galería de ejemplo' : 'Explore live example'}
+              <ArrowRight size={12} aria-hidden="true" />
+            </a>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="border border-[var(--line)] bg-[var(--panel)] p-5">
-              <div className="flex items-center justify-between">
-                <span className="hud-label text-[var(--accent-ink)]">01</span>
-                <FolderOpen size={16} className="text-[var(--muted)]" aria-hidden="true" />
-              </div>
-              <h3 className="font-display mt-3 text-lg text-[var(--ink-strong)]">
-                {isEs ? 'Conecta tu Drive' : 'Connect your Drive'}
-              </h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">
-                {isEs ? (
-                  <>
-                    Inicia sesión con Google en <strong>/studio</strong> y elige tu carpeta. Si es privada, puedes hacerla pública con un clic.
-                  </>
-                ) : (
-                  <>
-                    Sign in with Google in <strong>/studio</strong> and pick your folder. If it is private, you can make it public in one click.
-                  </>
-                )}
-              </p>
-            </div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            {/* Step 01: Connect Cloud */}
+            <article className="corner-ticks flex flex-col justify-between border border-[var(--line)] bg-[var(--panel)] p-5 sm:p-6">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="hud-label rounded-[3px] border border-[var(--accent)]/40 bg-[var(--wash-selected)] px-2 py-0.5 text-[10px] text-[var(--accent-ink)]">
+                    01 · {isEs ? 'FUENTE' : 'SOURCE'}
+                  </span>
+                  <FolderOpen size={16} className="text-[var(--faint)]" aria-hidden="true" />
+                </div>
 
-            <div className="border border-[var(--line)] bg-[var(--panel)] p-5">
-              <div className="flex items-center justify-between">
-                <span className="hud-label text-[var(--accent-ink)]">02</span>
-                <Sparkles size={16} className="text-[var(--muted)]" aria-hidden="true" />
-              </div>
-              <h3 className="font-display mt-3 text-lg text-[var(--ink-strong)]">
-                {isEs ? 'Personaliza y protege' : 'Customize & protect'}
-              </h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">
-                {isEs
-                  ? 'Elige la portada, ponle título y asigna una contraseña de edición solo para ti. Tus fotos siguen siempre en tu Drive.'
-                  : 'Pick a cover layout, set your title, and add an edit password just for you. Your photos always stay in your Google Drive.'}
-              </p>
-            </div>
+                {/* Visual Mockup 01 */}
+                <div className="mt-4 space-y-2 border border-[var(--line)] bg-[var(--sunken)] p-3.5">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="flex items-center gap-1.5 rounded-[3px] border border-[var(--accent)] bg-[var(--wash-selected)] px-2 py-1.5">
+                      <span className="h-2 w-2 rounded-full bg-[#0061ff]" />
+                      <span className="hud-label text-[9px] text-[var(--ink-strong)]">Dropbox</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5">
+                      <span className="h-2 w-2 rounded-full bg-[#00ac47]" />
+                      <span className="hud-label text-[9px] text-[var(--muted)]">Google Drive</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 opacity-55">
+                      <span className="h-2 w-2 rounded-full bg-[#0364b8]" />
+                      <span className="hud-label text-[9px] text-[var(--faint)]">OneDrive (Soon)</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 rounded-[3px] border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5">
+                      <span className="h-2 w-2 rounded-full bg-[#f38020]" />
+                      <span className="hud-label text-[9px] text-[var(--muted)]">R2 / S3</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between border border-[var(--line)] bg-[var(--panel)] px-2.5 py-2">
+                    <span className="truncate font-mono-ui text-[10px] text-[var(--ink-strong)]">/Boda_Elena_Marco</span>
+                    <span className="hud-label shrink-0 text-[9px] text-[var(--accent-ink)]">148 PHOTOS ✓</span>
+                  </div>
+                </div>
 
-            <div className="border border-[var(--line)] bg-[var(--panel)] p-5">
-              <div className="flex items-center justify-between">
-                <span className="hud-label text-[var(--accent-ink)]">03</span>
-                <Link2 size={16} className="text-[var(--muted)]" aria-hidden="true" />
+                <h3 className="font-display mt-5 text-xl text-[var(--ink-strong)]">
+                  {isEs ? 'Conecta tu nube' : 'Connect your cloud'}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
+                  {isEs ? (
+                    <>
+                      Inicia sesión con <strong>Dropbox</strong> o <strong>Google Drive</strong> en <strong>/studio</strong>, o pega enlaces de <strong>Cloudflare R2 / S3</strong>. Si una carpeta es privada, la haces pública en 1 clic.
+                    </>
+                  ) : (
+                    <>
+                      Sign in with <strong>Dropbox</strong> or <strong>Google Drive</strong> in <strong>/studio</strong>, or connect <strong>Cloudflare R2 / S3</strong>. Private folders switch to public in one click.
+                    </>
+                  )}
+                </p>
               </div>
-              <h3 className="font-display mt-3 text-lg text-[var(--ink-strong)]">
-                {isEs ? 'Comparte el enlace' : 'Share the short link'}
-              </h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">
-                {isEs ? (
-                  <>
-                    Envía <code>/g/tu-alias</code> por WhatsApp. Tu cliente ve las fotos al instante, marca favoritas y descarga originales sin login.
-                  </>
-                ) : (
-                  <>
-                    Send <code>/g/your-slug</code> via WhatsApp or email. Clients browse immediately, pick favorites, and download originals with zero login.
-                  </>
-                )}
-              </p>
-            </div>
+            </article>
+
+            {/* Step 02: Customize Cover & Preview */}
+            <article className="corner-ticks flex flex-col justify-between border border-[var(--line)] bg-[var(--panel)] p-5 sm:p-6">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="hud-label rounded-[3px] border border-[var(--accent)]/40 bg-[var(--wash-selected)] px-2 py-0.5 text-[10px] text-[var(--accent-ink)]">
+                    02 · {isEs ? 'DISEÑO' : 'DESIGN'}
+                  </span>
+                  <Sparkles size={16} className="text-[var(--faint)]" aria-hidden="true" />
+                </div>
+
+                {/* Visual Mockup 02 */}
+                <div className="mt-4 overflow-hidden border border-[var(--line)] bg-[var(--sunken)]">
+                  <div className="relative h-24 w-full overflow-hidden">
+                    <img
+                      src="/demo/01.jpg"
+                      alt="Gallery cover preview"
+                      loading="lazy"
+                      className="h-full w-full object-cover opacity-75"
+                    />
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 px-3 text-center">
+                      <span className="font-display text-xs uppercase tracking-[0.14em] text-white">ELENA &amp; MARCO</span>
+                      <span className="mt-1 rounded-[2px] border border-white/60 px-2 py-0.5 font-mono-ui text-[8px] uppercase tracking-widest text-white">
+                        {isEs ? 'VER GALERÍA' : 'VIEW GALLERY'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 p-1.5">
+                    <img src="/demo/02.jpg" alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
+                    <div className="relative">
+                      <img src="/demo/03.jpg" alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
+                      <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent)] text-[8px] text-white">
+                        ♥
+                      </span>
+                    </div>
+                    <img src="/demo/04.jpg" alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
+                  </div>
+                </div>
+
+                <h3 className="font-display mt-5 text-xl text-[var(--ink-strong)]">
+                  {isEs ? 'Elige portada y protege' : 'Style cover & lock'}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
+                  {isEs
+                    ? 'Escoge entre 6 diseños de portada, previsualiza el resultado en vivo y añade tu contraseña de edición. Tus originales nunca salen de tu cuenta.'
+                    : 'Choose from 6 cover layouts, check a live preview, and set your edit password. Your originals never leave your own storage.'}
+                </p>
+              </div>
+            </article>
+
+            {/* Step 03: Share & Client Delivery */}
+            <article className="corner-ticks flex flex-col justify-between border border-[var(--line)] bg-[var(--panel)] p-5 sm:p-6">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="hud-label rounded-[3px] border border-[var(--accent)]/40 bg-[var(--wash-selected)] px-2 py-0.5 text-[10px] text-[var(--accent-ink)]">
+                    03 · {isEs ? 'ENTREGA' : 'DELIVER'}
+                  </span>
+                  <Link2 size={16} className="text-[var(--faint)]" aria-hidden="true" />
+                </div>
+
+                {/* Visual Mockup 03 */}
+                <div className="mt-4 space-y-2.5 border border-[var(--line)] bg-[var(--sunken)] p-3.5">
+                  <div className="flex items-center justify-between gap-2 border border-[var(--accent)]/40 bg-[var(--panel)] px-2.5 py-2">
+                    <span className="truncate font-mono-ui text-[10px] text-[var(--ink-strong)]">
+                      gallerycraft.pages.dev/g/elena-marco
+                    </span>
+                    <span className="hud-label shrink-0 rounded-[2px] bg-[var(--accent)] px-1.5 py-0.5 text-[8px] text-white">
+                      LIVE
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="hud-label rounded-[3px] border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[9px] text-[var(--ink)]">
+                      WhatsApp
+                    </span>
+                    <span className="hud-label rounded-[3px] border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[9px] text-[var(--ink)]">
+                      All .zip
+                    </span>
+                    <span className="hud-label rounded-[3px] border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[9px] text-[var(--accent-ink)]">
+                      ♥ 24 Favorites
+                    </span>
+                  </div>
+                  <p className="font-mono-ui text-[9px] uppercase tracking-wider text-[var(--faint)]">
+                    {isEs ? '0 logins · Descarga directa en máxima calidad' : '0 logins · Full-res direct downloads'}
+                  </p>
+                </div>
+
+                <h3 className="font-display mt-5 text-xl text-[var(--ink-strong)]">
+                  {isEs ? 'Comparte el enlace corto' : 'Share the short link'}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
+                  {isEs ? (
+                    <>
+                      Envía <code>/g/tu-alias</code> por WhatsApp. Tu cliente navega en móvil o desktop, marca favoritas y descarga todas en <strong>.zip</strong> sin registrarse.
+                    </>
+                  ) : (
+                    <>
+                      Send <code>/g/your-slug</code> via WhatsApp or email. Clients swipe on mobile, pick favorites, and download all photos as <strong>.zip</strong> with zero login.
+                    </>
+                  )}
+                </p>
+              </div>
+            </article>
           </div>
         </section>
       </main>
