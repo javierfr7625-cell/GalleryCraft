@@ -32,6 +32,13 @@ import { TopBar } from './TopBar';
 
 type LayoutMode = 'grid' | 'masonry';
 
+function hasGalleryQueryParams(): boolean {
+  if (typeof window === 'undefined') return false;
+  const p = new URLSearchParams(window.location.search);
+  const path = window.location.pathname.replace(/\/+$/, '');
+  return Boolean(p.get('s')?.trim() || p.get('g')?.trim() || p.get('id')?.trim() || path === '/g/ejemplo');
+}
+
 interface GalleryAppProps {
   demoMode?: boolean;
 }
@@ -42,9 +49,9 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
   const [manifest, setManifest] = useState<GalleryManifest | null>(demoMode ? DEMO_MANIFEST : null);
   const [sourceId, setSourceId] = useState(demoMode ? 'ejemplo' : '');
   const [sourceBadge, setSourceBadge] = useState<string>(demoMode ? 'DEMO' : '');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<boolean>(() => !demoMode && hasGalleryQueryParams());
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [galleryActive, setGalleryActive] = useState(demoMode);
+  const [galleryActive, setGalleryActive] = useState<boolean>(() => demoMode || hasGalleryQueryParams());
 
   const [activeSection, setActiveSection] = useState<string>('ALL');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -120,6 +127,7 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
 
   // Hydrate from demoMode, D1 short slug (?s=), compact token (?g=), or legacy (?id=) on mount
   useEffect(() => {
+    document.documentElement.classList.remove('gc-pending-gallery');
     const pathname = window.location.pathname.replace(/\/+$/, '');
     if (demoMode || pathname === '/g/ejemplo') {
       setManifest(DEMO_MANIFEST);
@@ -346,7 +354,11 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
     return (
       <div className="min-h-svh bg-[var(--bg)] text-[var(--ink)]">
         <TopBar activeRoute="gallery" />
-        <main className="mx-auto max-w-[960px] px-4 py-16 text-center">
+        <main className="flex min-h-[calc(100svh-var(--topbar-h))] flex-col items-center justify-center gap-3 px-4 text-center">
+          <span
+            aria-hidden="true"
+            className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--line-strong)] border-t-[var(--accent-ink)]"
+          />
           <p className="hud-label text-[var(--accent-ink)]">
             {isEs ? 'Cargando galería...' : 'Loading gallery...'}
           </p>

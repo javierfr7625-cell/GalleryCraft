@@ -4,5 +4,10 @@ import { GalleryApp } from '../components/GalleryApp';
 ---
 
 <BaseLayout title="GalleryCraft — Zero-DB Photo Delivery">
+  <script is:inline>
+    if (/[?&](s|g|id)=[^&]+/.test(window.location.search) || window.location.pathname.replace(/\/+$/, '') === '/g/ejemplo') {
+      document.documentElement.classList.add('gc-pending-gallery');
+    }
+  </script>
   <GalleryApp client:load />
 </BaseLayout>

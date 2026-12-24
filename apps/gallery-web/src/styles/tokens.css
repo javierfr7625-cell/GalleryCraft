@@ -200,6 +200,13 @@ dialog::backdrop {
   animation: gc-swipe-hint 1.8s ease-in-out infinite;
 }
 
+/* Hide landing hero on first paint when opening a direct gallery link (?s=, ?g=, ?id=) */
+html.gc-pending-gallery #inicio,
+html.gc-pending-gallery #como-funciona,
+html.gc-pending-gallery footer {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gc-swipe-hint-anim {
     animation: none;
@@ -273,6 +280,13 @@ dialog::backdrop {
 .gc-spot-beam-b {
   animation: gc-spot-sway-b 9s ease-in-out infinite alternate;
   will-change: transform, opacity;
+}
+
+/* Hide landing hero on first paint when opening a direct gallery link (?s=, ?g=, ?id=) */
+html.gc-pending-gallery #inicio,
+html.gc-pending-gallery #como-funciona,
+html.gc-pending-gallery footer {
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
