@@ -79,3 +79,9 @@ GalleryCraft/
 - Web app: `npm run check` / `npm run build` inside `apps/gallery-web` (and `npm test` for unit tests).
 - Rust workspace (requires `rustup`/`cargo`): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
 - Schema validation: `python -m json.tool schemas/gallery.schema.json`.
+
+### Deploy (Cloudflare Pages)
+
+- **ALWAYS pass `--branch production`** when deploying to production (`https://gallerycraft.pages.dev`):
+  `npx wrangler pages deploy dist --project-name gallerycraft --branch production` (inside `apps/gallery-web` after `npm run build`).
+- Omitting `--branch production` while on git branch `main` creates a **Preview** deployment (`main.gallerycraft.pages.dev`) instead of updating `https://gallerycraft.pages.dev`.
