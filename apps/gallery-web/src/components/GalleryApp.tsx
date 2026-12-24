@@ -133,6 +133,15 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
 
     const params = new URLSearchParams(window.location.search);
     const slugParam = params.get('s')?.trim();
+    if (slugParam?.toLowerCase() === 'ejemplo') {
+      setManifest(DEMO_MANIFEST);
+      setSourceId('ejemplo');
+      setSourceBadge('DEMO');
+      setGalleryActive(true);
+      setActiveSection('ALL');
+      setOnlyFavorites(false);
+      return;
+    }
     if (slugParam) {
       setGalleryActive(true);
       setLoading(true);
@@ -380,23 +389,23 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
 
         {/* Sleek Gallery Header & Controls Bar */}
         <div
-          className={`sticky z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur-md transition-[top] duration-200 ${
+          className={`sticky z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur-md ${
             headerHidden ? 'top-0' : 'top-[56px]'
           }`}
         >
-          <div className="flex w-full flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-5 sm:py-3">
-            <div className="min-w-0">
+          <div className="flex w-full flex-nowrap items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5">
+            <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold uppercase tracking-[0.08em] text-[var(--ink-strong)] sm:text-sm">
                 {manifest.title}
               </p>
               {manifest.photographer ? (
-                <p className="hud-label mt-0.5 truncate text-[9px] text-[var(--faint)] sm:text-[10px]">
+                <p className="hud-label mt-0.5 hidden truncate text-[10px] text-[var(--faint)] sm:block">
                   {manifest.photographer}
                 </p>
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
               {manifest.sections.length > 1 ? (
                 <div className="mr-1 flex flex-wrap items-center gap-1" role="tablist" aria-label={isEs ? 'Secciones de la galería' : 'Gallery sections'}>
                   <button
@@ -473,8 +482,8 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
                     {zipping && zipProgress
                       ? `${zipProgress.completed}/${zipProgress.total}`
                       : isEs
-                        ? 'Todo .zip'
-                        : 'All .zip'}
+                        ? 'Descargar'
+                        : 'Download'}
                   </span>
                 </button>
               ) : null}

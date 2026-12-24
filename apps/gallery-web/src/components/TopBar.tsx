@@ -81,7 +81,7 @@ export function TopBar({ activeRoute, providerBadge, hidden = false, desktopMode
   return (
     <header
       aria-hidden={hidden}
-      className={`sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--panel)]/95 backdrop-blur-md transition-transform duration-200 ${
+      className={`sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--panel)]/95 backdrop-blur-md ${
         hidden ? '-translate-y-full pointer-events-none' : 'translate-y-0'
       }`}
       style={{ height: 'var(--topbar-h)' }}

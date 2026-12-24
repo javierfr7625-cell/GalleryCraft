@@ -235,9 +235,51 @@ dialog::backdrop {
   will-change: transform, opacity;
 }
 
+@keyframes gc-spot-sway-a {
+  0% {
+    transform: rotate(-10deg);
+    opacity: 0.65;
+  }
+  50% {
+    transform: rotate(8deg);
+    opacity: 0.92;
+  }
+  100% {
+    transform: rotate(-6deg);
+    opacity: 0.72;
+  }
+}
+
+@keyframes gc-spot-sway-b {
+  0% {
+    transform: rotate(9deg);
+    opacity: 0.68;
+  }
+  50% {
+    transform: rotate(-9deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: rotate(5deg);
+    opacity: 0.74;
+  }
+}
+
+.gc-spot-beam-a {
+  animation: gc-spot-sway-a 7.5s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.gc-spot-beam-b {
+  animation: gc-spot-sway-b 9s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gc-tesseract-layer,
-  .gc-tunnel-frame {
+  .gc-tunnel-frame,
+  .gc-spot-beam-a,
+  .gc-spot-beam-b {
     animation: none;
   }
 }
