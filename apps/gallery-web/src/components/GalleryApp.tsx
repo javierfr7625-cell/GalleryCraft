@@ -11,7 +11,7 @@ import {
 import { DEMO_MANIFEST } from '../lib/demo';
 import { loadFavorites, saveFavorites } from '../lib/favorites';
 import { useLang } from '../lib/i18n';
-import { fetchGalleryBySlug, fetchManifest } from '../lib/providers';
+import { extractGallerySlug, fetchGalleryBySlug, fetchManifest } from '../lib/providers';
 import { findCoverPhoto, flattenPhotos, galleryKey } from '../lib/schema';
 import { encodeShortLink } from '../lib/shortlink';
 import {
@@ -133,7 +133,15 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
 
     const params = new URLSearchParams(window.location.search);
     const slugParam = params.get('s')?.trim();
-    if (slugParam?.toLowerCase() === 'ejemplo') {
+    const shortToken = params.get('g')?.trim();
+    const idParam = params.get('id')?.trim();
+
+    // Treat short ?id=<slug> links (e.g. ?id=gyJSKS, < 16 chars so Drive IDs stay distinct) as D1 slugs
+    const resolvedSlug =
+      slugParam ||
+      (!shortToken && idParam && idParam.length < 16 ? extractGallerySlug(idParam) : null);
+
+    if (resolvedSlug?.toLowerCase() === 'ejemplo') {
       setManifest(DEMO_MANIFEST);
       setSourceId('ejemplo');
       setSourceBadge('DEMO');
@@ -142,27 +150,19 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
       setOnlyFavorites(false);
       return;
     }
-    if (slugParam) {
+    if (resolvedSlug) {
       setGalleryActive(true);
       setLoading(true);
       setLoadError(null);
-      fetchGalleryBySlug(slugParam)
+      fetchGalleryBySlug(resolvedSlug)
         .then((result) => {
           setManifest(result.manifest);
-          setSourceId(slugParam);
+          setSourceId(resolvedSlug);
           setSourceBadge(result.manifest.provider.toUpperCase());
           setActiveSection('ALL');
           setOnlyFavorites(false);
         })
         .catch((err) => {
-          if (slugParam.toLowerCase() === 'ejemplo') {
-            setManifest(DEMO_MANIFEST);
-            setSourceId('ejemplo');
-            setSourceBadge('DEMO');
-            setGalleryActive(true);
-            setLoadError(null);
-            return;
-          }
           setGalleryActive(false);
           setLoadError(err instanceof Error ? err.message : 'No se pudo cargar la galería.');
         })
@@ -172,9 +172,7 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
       return;
     }
 
-    const shortToken = params.get('g');
-    const idParam = params.get('id');
-    const target = shortToken && shortToken.trim().length > 0 ? shortToken.trim() : idParam?.trim();
+    const target = shortToken && shortToken.length > 0 ? shortToken : idParam;
     if (target && target.length > 0) {
       loadRemoteById(target).catch(() => {
         // Error banner is shown inline; fallback remains visible
