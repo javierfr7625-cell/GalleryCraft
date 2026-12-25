@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { ArrowRight, Camera, Download, FolderOpen, LayoutGrid, Link2, Search, Sparkles } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Camera, ChevronDown, Download, FolderOpen, LayoutGrid, Link2, Package, Search, Sparkles } from 'lucide-react';
 import { useLang } from '../lib/i18n';
 import { extractGallerySlug } from '../lib/providers';
 import { TopBar } from './TopBar';
@@ -741,11 +741,31 @@ export function LandingHome({
   const isEs = lang === 'es';
 
   const heroRef = useRef<HTMLElement | null>(null);
+  const downloadMenuRef = useRef<HTMLDivElement | null>(null);
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
   const [pointerSvg, setPointerSvg] = useState<{ x: number; y: number; active: boolean }>({
     x: 720,
     y: 520,
     active: false,
   });
+
+  useEffect(() => {
+    if (!downloadMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (downloadMenuRef.current && !downloadMenuRef.current.contains(event.target as Node)) {
+        setDownloadMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDownloadMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [downloadMenuOpen]);
 
   const [finderInput, setFinderInput] = useState('');
   const [finderError, setFinderError] = useState<string | null>(null);
@@ -904,14 +924,80 @@ export function LandingHome({
                   <LayoutGrid size={13} aria-hidden="true" />
                   {isEs ? 'Ver ejemplo' : 'View Example'}
                 </a>
-                <a
-                  href="/downloads/GalleryCraft-Desktop-win-x64.zip"
-                  download
-                  className="hud-label hidden h-[40px] items-center gap-2 rounded-[3px] border border-[var(--accent)]/50 bg-[var(--wash-selected)] px-4 text-[10px] text-[var(--accent-ink)] no-underline backdrop-blur-sm transition-colors hover:border-[var(--accent)] sm:inline-flex"
-                >
-                  <Download size={13} aria-hidden="true" />
-                  Desktop (Win)
-                </a>
+                <div ref={downloadMenuRef} className="relative hidden sm:inline-flex">
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={downloadMenuOpen}
+                    onClick={() => setDownloadMenuOpen((prev) => !prev)}
+                    className="hud-label inline-flex h-[40px] cursor-pointer items-center gap-2 rounded-[3px] border border-[var(--accent)]/50 bg-[var(--wash-selected)] px-4 text-[10px] text-[var(--accent-ink)] backdrop-blur-sm transition-colors hover:border-[var(--accent)]"
+                  >
+                    <Download size={13} aria-hidden="true" />
+                    Desktop (Win)
+                    <ChevronDown
+                      size={12}
+                      aria-hidden="true"
+                      className={`transition-transform duration-150 ${downloadMenuOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+
+                  {downloadMenuOpen ? (
+                    <div
+                      role="menu"
+                      aria-label={isEs ? 'Elegir descarga de Desktop' : 'Choose Desktop download'}
+                      className="absolute right-0 bottom-full z-30 mb-2 w-64 rounded-[3px] border border-[var(--line-strong)] bg-[var(--panel)]/95 p-1.5 text-left shadow-2xl backdrop-blur-md"
+                    >
+                      <a
+                        role="menuitem"
+                        href="https://github.com/javierfr7625-cell/GalleryCraft/releases/latest/download/GalleryCraft-Desktop-Setup.exe"
+                        onClick={() => setDownloadMenuOpen(false)}
+                        className="flex items-start gap-2.5 rounded-[2px] px-2.5 py-2 text-[var(--ink-strong)] no-underline transition-colors hover:bg-[var(--wash-selected)]"
+                      >
+                        <Download size={14} className="mt-0.5 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />
+                        <span className="min-w-0">
+                          <span className="block text-xs font-semibold">
+                            {isEs ? 'Instalador (.exe)' : 'Installer (.exe)'}
+                          </span>
+                          <span className="block text-[10px] text-[var(--muted)]">
+                            {isEs
+                              ? 'Recomendado · Acceso directo y auto-update'
+                              : 'Recommended · Shortcut & auto-update'}
+                          </span>
+                        </span>
+                      </a>
+
+                      <a
+                        role="menuitem"
+                        href="https://github.com/javierfr7625-cell/GalleryCraft/releases/latest/download/GalleryCraft-Desktop-win-x64.zip"
+                        onClick={() => setDownloadMenuOpen(false)}
+                        className="mt-0.5 flex items-start gap-2.5 rounded-[2px] px-2.5 py-2 text-[var(--ink-strong)] no-underline transition-colors hover:bg-[var(--wash-hover)]"
+                      >
+                        <Package size={14} className="mt-0.5 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                        <span className="min-w-0">
+                          <span className="block text-xs font-semibold">
+                            {isEs ? 'Portable (.zip)' : 'Portable (.zip)'}
+                          </span>
+                          <span className="block text-[10px] text-[var(--muted)]">
+                            {isEs ? 'Sin instalación · Descomprimir y abrir' : 'No install · Unzip and run'}
+                          </span>
+                        </span>
+                      </a>
+
+                      <div className="my-1 border-t border-[var(--line)]" />
+
+                      <a
+                        role="menuitem"
+                        href="https://github.com/javierfr7625-cell/GalleryCraft/releases/latest"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setDownloadMenuOpen(false)}
+                        className="hud-label block rounded-[2px] px-2.5 py-1.5 text-[9px] text-[var(--muted)] no-underline transition-colors hover:bg-[var(--wash-hover)] hover:text-[var(--ink-strong)]"
+                      >
+                        {isEs ? 'Ver release en GitHub →' : 'View release on GitHub →'}
+                      </a>
+                    </div>
+                  ) : null}
+                </div>
               </div>
             </div>
 

@@ -5,6 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
+- Added Desktop download context menu in the `LandingHome.tsx` hero button allowing users to pick between the Windows installer (`GalleryCraft-Desktop-Setup.exe`) and the portable archive (`GalleryCraft-Desktop-win-x64.zip`).
 - Added Desktop auto-update check & silent installer endpoints (`/local/update/check`, `/local/update/install`) in `crates/gallery-desktop/src/server.rs`, update banner in `StudioApp.tsx`, and per-user Inno Setup installer script `installer/gallerycraft.iss` (`GalleryCraft-Desktop-Setup.exe`).
 
 ## [0.3.0] - 2026-12-25
