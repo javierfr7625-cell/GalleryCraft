@@ -183,6 +183,15 @@ export function StudioApp() {
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<StudioTab>('media');
   const [toast, setToast] = useState<string | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<{
+    currentVersion: string;
+    latestVersion?: string;
+    updateAvailable: boolean;
+    releaseUrl?: string;
+    installerUrl?: string | null;
+    portableUrl?: string | null;
+  } | null>(null);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
 
   useEffect(() => {
     const desktop = window.location.search.includes('desktop=1');
@@ -199,6 +208,17 @@ export function StudioApp() {
     }
 
     if (desktop) {
+      fetch('/local/update/check')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((info) => {
+          if (info && typeof info.updateAvailable === 'boolean') {
+            setUpdateInfo(info);
+          }
+        })
+        .catch(() => {
+          // Ignore offline update check failures
+        });
+
       fetch('/local/vault')
         .then((res) => (res.ok ? res.json() : []))
         .then((rows: Array<RecentGalleryEntry & { editPassword?: string }>) => {
@@ -1443,6 +1463,66 @@ export function StudioApp() {
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)]">
       <TopBar activeRoute="studio" providerBadge={editingSlug ? (isEs ? 'EDITANDO' : 'EDITING') : undefined} />
+
+      {isDesktop && updateInfo?.updateAvailable ? (
+        <div
+          role="status"
+          className="border-b border-[var(--accent)]/40 bg-[var(--accent)]/10 px-4 py-2.5 sm:px-6"
+        >
+          <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[var(--ink-strong)]">
+              {isEs
+                ? `Nueva versión disponible: v${updateInfo.latestVersion} (tienes v${updateInfo.currentVersion}).`
+                : `New version available: v${updateInfo.latestVersion} (current v${updateInfo.currentVersion}).`}
+            </p>
+            <div className="flex items-center gap-2">
+              {updateInfo.installerUrl ? (
+                <button
+                  type="button"
+                  disabled={installingUpdate}
+                  onClick={async () => {
+                    setInstallingUpdate(true);
+                    try {
+                      const resp = await fetch('/local/update/install', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ url: updateInfo.installerUrl }),
+                      });
+                      if (!resp.ok) {
+                        const data = (await resp.json().catch(() => null)) as { error?: string } | null;
+                        notify(data?.error || (isEs ? 'No se pudo iniciar la actualización.' : 'Could not start update.'));
+                        setInstallingUpdate(false);
+                      } else {
+                        notify(isEs ? 'Descargando e instalando actualización…' : 'Downloading and installing update…');
+                      }
+                    } catch {
+                      notify(isEs ? 'No se pudo iniciar la actualización.' : 'Could not start update.');
+                      setInstallingUpdate(false);
+                    }
+                  }}
+                  className="hud-label cursor-pointer rounded-[3px] border border-[var(--accent)] bg-[var(--accent)] px-3 py-1.5 text-[10px] text-white hover:opacity-90 disabled:opacity-50"
+                >
+                  {installingUpdate
+                    ? isEs
+                      ? 'Instalando…'
+                      : 'Installing…'
+                    : isEs
+                      ? 'Actualizar ahora'
+                      : 'Update now'}
+                </button>
+              ) : null}
+              <a
+                href={updateInfo.releaseUrl || 'https://github.com/javierfr7625-cell/GalleryCraft/releases/latest'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hud-label rounded-[3px] border border-[var(--line-strong)] bg-[var(--panel)] px-3 py-1.5 text-[10px] text-[var(--ink-strong)] hover:bg-[var(--panel-2)]"
+              >
+                {isEs ? 'Ver release' : 'View release'}
+              </a>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {isDesktop && desktopView === 'home' ? (
         <main className="mx-auto max-w-[1160px] space-y-6 px-4 py-8 sm:px-6 sm:py-10">

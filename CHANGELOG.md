@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
+- Added Desktop auto-update check & silent installer endpoints (`/local/update/check`, `/local/update/install`) in `crates/gallery-desktop/src/server.rs`, update banner in `StudioApp.tsx`, and per-user Inno Setup installer script `installer/gallerycraft.iss` (`GalleryCraft-Desktop-Setup.exe`).
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

@@ -127,6 +127,16 @@ fn handle_connection(mut stream: TcpStream, client: &Client) {
     return;
   }
 
+  if target.starts_with("/local/update/check") && method == "GET" {
+    handle_local_update_check(&mut stream, client);
+    return;
+  }
+
+  if target.starts_with("/local/update/install") && method == "POST" {
+    handle_local_update_install(&mut stream, client, &body);
+    return;
+  }
+
   serve_static(&mut stream, &target);
 }
 
@@ -564,6 +574,132 @@ fn write_http_response(stream: &mut TcpStream, status: u16, content_type: &str, 
   let _ = stream.write_all(header.as_bytes());
   let _ = stream.write_all(body);
   let _ = stream.flush();
+}
+
+fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+  let cleaned = raw.trim().trim_start_matches(['v', 'V']);
+  let core = cleaned.split(['-', '+']).next()?;
+  let mut parts = core.split('.');
+  let major = parts.next()?.parse::<u64>().ok()?;
+  let minor = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+  let patch = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+  Some((major, minor, patch))
+}
+
+fn handle_local_update_check(stream: &mut TcpStream, client: &Client) {
+  let current = env!("CARGO_PKG_VERSION");
+  let api_url = "https://api.github.com/repos/javierfr7625-cell/GalleryCraft/releases/latest";
+
+  let resp = match client
+    .get(api_url)
+    .header("Accept", "application/vnd.github+json")
+    .header("User-Agent", format!("GalleryCraft-Desktop/{current}"))
+    .send()
+  {
+    Ok(r) if r.status().is_success() => r,
+    _ => {
+      let body = serde_json::json!({
+        "currentVersion": current,
+        "updateAvailable": false,
+        "error": "No se pudo comprobar actualizaciones ahora mismo."
+      });
+      write_http_response(stream, 200, "application/json; charset=utf-8", body.to_string().as_bytes());
+      return;
+    }
+  };
+
+  let Ok(json) = resp.json::<serde_json::Value>() else {
+    let body = serde_json::json!({
+      "currentVersion": current,
+      "updateAvailable": false
+    });
+    write_http_response(stream, 200, "application/json; charset=utf-8", body.to_string().as_bytes());
+    return;
+  };
+
+  let latest_tag = json.get("tag_name").and_then(|v| v.as_str()).unwrap_or(current);
+  let release_url = json
+    .get("html_url")
+    .and_then(|v| v.as_str())
+    .unwrap_or("https://github.com/javierfr7625-cell/GalleryCraft/releases/latest");
+
+  let mut installer_url: Option<String> = None;
+  let mut portable_url: Option<String> = None;
+  if let Some(assets) = json.get("assets").and_then(|v| v.as_array()) {
+    for asset in assets {
+      let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+      let dl = asset.get("browser_download_url").and_then(|v| v.as_str()).unwrap_or("");
+      if name.ends_with(".exe") && name.contains("setup") {
+        installer_url = Some(dl.to_string());
+      } else if name.ends_with(".zip") && name.contains("desktop") {
+        portable_url = Some(dl.to_string());
+      }
+    }
+  }
+
+  let update_available = match (parse_semver(latest_tag), parse_semver(current)) {
+    (Some(latest), Some(cur)) => latest > cur,
+    _ => false,
+  };
+
+  let body = serde_json::json!({
+    "currentVersion": current,
+    "latestVersion": latest_tag.trim_start_matches(['v', 'V']),
+    "updateAvailable": update_available,
+    "releaseUrl": release_url,
+    "installerUrl": installer_url,
+    "portableUrl": portable_url,
+  });
+  write_http_response(stream, 200, "application/json; charset=utf-8", body.to_string().as_bytes());
+}
+
+fn handle_local_update_install(stream: &mut TcpStream, client: &Client, body: &[u8]) {
+  #[derive(Deserialize)]
+  struct InstallReq {
+    url: String,
+  }
+
+  let Ok(req) = serde_json::from_slice::<InstallReq>(body) else {
+    write_http_response(stream, 400, "application/json; charset=utf-8", br#"{"error":"Solicitud invalida."}"#);
+    return;
+  };
+
+  let allowed_prefix = "https://github.com/javierfr7625-cell/GalleryCraft/releases/download/";
+  if !req.url.starts_with(allowed_prefix) || !req.url.to_lowercase().ends_with(".exe") {
+    write_http_response(stream, 400, "application/json; charset=utf-8", br#"{"error":"URL de instalador no permitida."}"#);
+    return;
+  }
+
+  let bytes = match client
+    .get(&req.url)
+    .header("User-Agent", format!("GalleryCraft-Desktop/{}", env!("CARGO_PKG_VERSION")))
+    .send()
+    .and_then(|r| r.error_for_status())
+    .and_then(|r| r.bytes())
+  {
+    Ok(b) => b,
+    Err(_) => {
+      write_http_response(stream, 502, "application/json; charset=utf-8", br#"{"error":"No se pudo descargar el instalador."}"#);
+      return;
+    }
+  };
+
+  let installer_path = env::temp_dir().join("GalleryCraft-Desktop-Setup.exe");
+  if fs::write(&installer_path, &bytes).is_err() {
+    write_http_response(stream, 500, "application/json; charset=utf-8", br#"{"error":"No se pudo guardar el instalador."}"#);
+    return;
+  }
+
+  if Command::new(&installer_path).arg("/SILENT").spawn().is_err() {
+    write_http_response(stream, 500, "application/json; charset=utf-8", br#"{"error":"No se pudo iniciar el instalador."}"#);
+    return;
+  }
+
+  write_http_response(stream, 200, "application/json; charset=utf-8", br#"{"ok":true}"#);
+  thread::spawn(|| {
+    thread::sleep(Duration::from_millis(600));
+    std::process::exit(0);
+  });
 }
 
 fn mime_for_path(path: &str) -> &'static str {
