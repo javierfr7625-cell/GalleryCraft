@@ -5,6 +5,7 @@ dist/
 .wrangler/
 target/
 releases/
+dist-installer/
 
 # Secrets & local environment
 .env

@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "gallery-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "gallery-schema",
  "log",
@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "gallery-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "gallery-providers",
  "include_dir",
@@ -760,7 +760,7 @@ dependencies = [
 
 [[package]]
 name = "gallery-providers"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "gallery-schema",
@@ -774,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "gallery-schema"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "serde",
