@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Download,
   Heart,
+  Loader2,
   Minus,
   MoveHorizontal,
   Plus,
@@ -25,6 +26,103 @@ interface LightboxProps {
   onDownload: (photo: FlattenedPhoto) => void;
 }
 
+interface ProgressiveStageImageProps {
+  photo: FlattenedPhoto;
+  isEs: boolean;
+  onHdReady?: (ready: boolean) => void;
+  style?: React.CSSProperties;
+  className?: string;
+  onDoubleClick?: () => void;
+}
+
+function resolveHighResSrc(photo: FlattenedPhoto): string {
+  const dl = photo.download_url?.trim();
+  if (dl && !dl.includes('drive.google.com/uc')) {
+    if (dl.includes('dropbox.com') && dl.includes('dl=1')) {
+      return dl.replace(/([?&])dl=1\b/, '$1raw=1');
+    }
+    return dl;
+  }
+  return photo.thumb_url;
+}
+
+function ProgressiveStageImage({
+  photo,
+  isEs,
+  onHdReady,
+  style,
+  className,
+  onDoubleClick,
+}: ProgressiveStageImageProps) {
+  const thumbSrc = buildThumbFallbackChain(photo.thumb_url, photo.id, 1200)[0] ?? photo.thumb_url;
+  const hdSrc = resolveHighResSrc(photo);
+  const [hdLoaded, setHdLoaded] = useState(false);
+  const [hdFailed, setHdFailed] = useState(false);
+
+  useEffect(() => {
+    setHdLoaded(false);
+    setHdFailed(false);
+    onHdReady?.(false);
+  }, [photo.id, hdSrc]);
+
+  return (
+    <div
+      className="relative flex items-center justify-center"
+      style={style}
+      onDoubleClick={onDoubleClick}
+    >
+      {/* Instant cached thumbnail so there is never a black pop-in */}
+      <img
+        src={thumbSrc}
+        alt={photo.alt ?? photo.filename}
+        referrerPolicy="no-referrer"
+        draggable={false}
+        className={className}
+      />
+
+      {/* High-resolution overlay fading in seamlessly once loaded */}
+      <div
+        className={`absolute inset-0 flex items-center justify-center transition-opacity duration-200 ${
+          hdLoaded ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        <DriveImage
+          key={`hd-${photo.id}`}
+          src={hdSrc}
+          photoId={photo.id}
+          alt={photo.alt ?? photo.filename}
+          loading="eager"
+          preferredSize={2400}
+          showLoader={false}
+          draggable={false}
+          className={className}
+          onImageLoad={() => {
+            setHdLoaded(true);
+            onHdReady?.(true);
+          }}
+          onImageFail={() => {
+            setHdFailed(true);
+            onHdReady?.(true);
+          }}
+        />
+      </div>
+
+      {/* Subtle non-blocking HD loader pill while upgrading from thumbnail */}
+      {!hdLoaded && !hdFailed ? (
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/15 bg-[#0a0a0c]/80 px-3 py-1 backdrop-blur-md"
+        >
+          <Loader2 size={12} className="animate-spin text-[#74aaff]" aria-hidden="true" />
+          <span className="hud-label text-[9px] text-white/85">
+            {isEs ? 'Cargando alta calidad…' : 'Loading HD…'}
+          </span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function Lightbox({
   photos,
   activeIndex,
@@ -37,11 +135,14 @@ export function Lightbox({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pointerStartX = useRef<number | null>(null);
   const panOrigin = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const pinchRef = useRef<{ startDist: number; startZoom: number } | null>(null);
+  const lastTapRef = useRef<number>(0);
 
   const [lang] = useLang();
   const isEs = lang === 'es';
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [hdReady, setHdReady] = useState(false);
   const [swipeX, setSwipeX] = useState(0);
   const [swipeTransition, setSwipeTransition] = useState(false);
   const [showSwipeGuide, setShowSwipeGuide] = useState(true);
@@ -100,6 +201,7 @@ export function Lightbox({
   useEffect(() => {
     setZoom(1);
     setOffset({ x: 0, y: 0 });
+    setHdReady(false);
     setSwipeTransition(false);
     setSwipeX(0);
     return () => {
@@ -117,10 +219,10 @@ export function Lightbox({
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
         onChangeIndex((activeIndex - 1 + photos.length) % photos.length);
-      } else if (event.key === '+' || event.key === '=') {
+      } else if ((event.key === '+' || event.key === '=') && hdReady) {
         event.preventDefault();
-        setZoom((z) => Math.min(3.5, Number((z + 0.5).toFixed(1))));
-      } else if (event.key === '-') {
+        setZoom((z) => Math.min(4, Number((z + 0.5).toFixed(1))));
+      } else if (event.key === '-' && hdReady) {
         event.preventDefault();
         setZoom((z) => {
           const next = Math.max(1, Number((z - 0.5).toFixed(1)));
@@ -141,7 +243,7 @@ export function Lightbox({
 
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, activeIndex, photos.length, photo, onChangeIndex, onToggleFavorite]);
+  }, [isOpen, activeIndex, photos.length, photo, hdReady, onChangeIndex, onToggleFavorite]);
 
   const handleCloseEvent = () => {
     const dialog = dialogRef.current;
@@ -164,6 +266,7 @@ export function Lightbox({
   };
 
   const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (pinchRef.current) return;
     if (zoom > 1) {
       panOrigin.current = { x: event.clientX, y: event.clientY, ox: offset.x, oy: offset.y };
     } else {
@@ -173,6 +276,7 @@ export function Lightbox({
   };
 
   const handleStagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (pinchRef.current) return;
     if (panOrigin.current && zoom > 1) {
       setOffset({
         x: panOrigin.current.ox + (event.clientX - panOrigin.current.x),
@@ -185,6 +289,7 @@ export function Lightbox({
   };
 
   const handleStagePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (pinchRef.current) return;
     if (panOrigin.current) {
       panOrigin.current = null;
       return;
@@ -202,6 +307,64 @@ export function Lightbox({
       setSwipeX(0);
     }
     pointerStartX.current = null;
+  };
+
+  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length === 2) {
+      const t1 = event.touches[0]!;
+      const t2 = event.touches[1]!;
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      pinchRef.current = { startDist: dist || 1, startZoom: zoom };
+      pointerStartX.current = null;
+      panOrigin.current = null;
+      setSwipeX(0);
+      return;
+    }
+
+    if (event.touches.length === 1 && hdReady) {
+      const now = Date.now();
+      if (now - lastTapRef.current < 280) {
+        lastTapRef.current = 0;
+        if (zoom > 1) {
+          setZoom(1);
+          setOffset({ x: 0, y: 0 });
+        } else {
+          setZoom(2.5);
+        }
+      } else {
+        lastTapRef.current = now;
+      }
+    }
+  };
+
+  const handleTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length === 2 && pinchRef.current && hdReady) {
+      const t1 = event.touches[0]!;
+      const t2 = event.touches[1]!;
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const next = Math.max(1, Math.min(4, Number((pinchRef.current.startZoom * (dist / pinchRef.current.startDist)).toFixed(2))));
+      setZoom(next);
+      if (next === 1) setOffset({ x: 0, y: 0 });
+    }
+  };
+
+  const handleTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length < 2) {
+      pinchRef.current = null;
+    }
+  };
+
+  const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    if (!hdReady) return;
+    if (event.ctrlKey || zoom > 1) {
+      event.preventDefault();
+      const delta = event.deltaY < 0 ? 0.35 : -0.35;
+      setZoom((z) => {
+        const next = Math.max(1, Math.min(4, Number((z + delta).toFixed(2))));
+        if (next === 1) setOffset({ x: 0, y: 0 });
+        return next;
+      });
+    }
   };
 
   const isFav = photo ? favorites.has(photo.id) : false;
@@ -268,8 +431,8 @@ export function Lightbox({
 
           {/* Interactive viewport */}
           <div
-            className={`relative flex flex-1 touch-pan-y items-center justify-center overflow-hidden bg-[#060607] select-none ${
-              zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+            className={`relative flex flex-1 items-center justify-center overflow-hidden bg-[#060607] select-none ${
+              zoom > 1 ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-pan-y cursor-default'
             }`}
             onPointerDown={handleStagePointerDown}
             onPointerMove={handleStagePointerMove}
@@ -277,27 +440,28 @@ export function Lightbox({
             onPointerCancel={() => {
               panOrigin.current = null;
               pointerStartX.current = null;
+              pinchRef.current = null;
               setSwipeTransition(true);
               setSwipeX(0);
             }}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onWheel={handleWheel}
           >
             {zoom > 1 ? (
-              <DriveImage
+              <ProgressiveStageImage
                 key={photo.id}
-                src={photo.thumb_url}
-                photoId={photo.id}
-                alt={photo.alt ?? photo.filename}
-                loading="eager"
-                preferredSize={2000}
-                showLoader
-                draggable={false}
+                photo={photo}
+                isEs={isEs}
+                onHdReady={setHdReady}
                 onDoubleClick={() => {
                   setZoom(1);
                   setOffset({ x: 0, y: 0 });
                 }}
                 style={{
                   transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${zoom})`,
-                  transition: panOrigin.current ? 'none' : 'transform 160ms ease-out',
+                  transition: panOrigin.current || pinchRef.current ? 'none' : 'transform 160ms ease-out',
                 }}
                 className="max-h-[calc(100dvh-132px)] max-w-[calc(100vw-24px)] object-contain sm:max-w-[calc(100vw-112px)]"
               />
@@ -320,8 +484,8 @@ export function Lightbox({
                           photoId={prevPhoto.id}
                           alt={prevPhoto.alt ?? prevPhoto.filename}
                           loading="eager"
-                          preferredSize={2000}
-                          showLoader
+                          preferredSize={1200}
+                          showLoader={false}
                           draggable={false}
                           className="max-h-[calc(100dvh-132px)] max-w-[calc(100vw-24px)] object-contain sm:max-w-[calc(100vw-112px)]"
                         />
@@ -331,16 +495,14 @@ export function Lightbox({
                 ) : null}
 
                 <div className="flex h-full w-full shrink-0 items-center justify-center" style={photos.length > 1 ? { marginLeft: '-100%' } : undefined}>
-                  <DriveImage
+                  <ProgressiveStageImage
                     key={photo.id}
-                    src={photo.thumb_url}
-                    photoId={photo.id}
-                    alt={photo.alt ?? photo.filename}
-                    loading="eager"
-                    preferredSize={2000}
-                    showLoader
-                    draggable={false}
-                    onDoubleClick={() => setZoom(2)}
+                    photo={photo}
+                    isEs={isEs}
+                    onHdReady={setHdReady}
+                    onDoubleClick={() => {
+                      if (hdReady) setZoom(2.5);
+                    }}
                     className="max-h-[calc(100dvh-132px)] max-w-[calc(100vw-24px)] object-contain sm:max-w-[calc(100vw-112px)]"
                   />
                 </div>
@@ -433,9 +595,10 @@ export function Lightbox({
                 <span className="hud-label w-12 text-center text-white/70">{Math.round(zoom * 100)}%</span>
                 <button
                   type="button"
-                  onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.5).toFixed(1))))}
+                  disabled={!hdReady}
+                  onClick={() => setZoom((z) => Math.min(4, Number((z + 0.5).toFixed(1))))}
                   aria-label={isEs ? 'Acercar zoom' : 'Zoom in'}
-                  className="flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#1e1f22] text-[#f2f1ee] hover:border-white/40"
+                  className="flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[3px] border border-white/15 bg-[#1e1f22] text-[#f2f1ee] hover:border-white/40 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Plus size={13} />
                 </button>

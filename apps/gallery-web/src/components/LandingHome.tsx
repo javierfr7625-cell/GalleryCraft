@@ -52,38 +52,23 @@ function AtriumCrossedLightBackdrop({ pointerSvg }: AtriumBackdropProps) {
   const dist = Math.hypot(dx, dy) || 1;
   const perpX = -dy / dist;
   const perpY = dx / dist;
+  const spotAngleDeg = (Math.atan2(dy, dx) * 180) / Math.PI - 90;
+  const mouthX = spotOriginX + (dx / dist) * 15;
+  const mouthY = spotOriginY + (dy / dist) * 15;
+  const beamHalfWidth = 54;
 
-  // Surface-aware 3D spotlight projection (back wall = circle, side walls = perspective vertical, floor = perspective horizontal)
-  const floorBoundaryY =
+  // Exact wall-floor seam Y at targetX so folded light shares the exact same seam pixels
+  const seamY =
     targetX < 460
       ? 605 + ((460 - targetX) / 460) * 100
       : targetX > 980
         ? 605 + ((targetX - 980) / 460) * 100
         : 605;
-  const isOnFloor = targetY >= floorBoundaryY;
-
-  let impactRx = 56;
-  let impactRy = 56;
-  let impactSkewY = 0;
-
-  if (isOnFloor) {
-    impactRx = 72;
-    impactRy = 30;
-    impactSkewY = 0;
-  } else if (targetX < 460) {
-    const t = Math.min(1, (460 - targetX) / 460);
-    impactRx = 56 - 28 * t;
-    impactRy = 56 + 12 * t;
-    impactSkewY = -12 * t;
-  } else if (targetX > 980) {
-    const t = Math.min(1, (targetX - 980) / 460);
-    impactRx = 56 - 28 * t;
-    impactRy = 56 + 12 * t;
-    impactSkewY = 12 * t;
-  }
-
-  // Match beam cone width to the projected radius perpendicular to the beam direction
-  const beamHalfWidth = Math.hypot(perpX * impactRx, perpY * impactRy);
+  const isSideZone = targetX < 460 || targetX > 980;
+  const isOnFloor = targetY >= seamY;
+  const wallRx = isSideZone ? 38 : 56;
+  const wallRy = isSideZone ? 66 : 56;
+  const seamSkewY = targetX < 460 ? -12 : targetX > 980 ? 12 : 0;
 
   return (
     <div
@@ -197,6 +182,13 @@ function AtriumCrossedLightBackdrop({ pointerSvg }: AtriumBackdropProps) {
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0.18" />
           </linearGradient>
 
+          {/* Soft back-wall ambient glow behind hero typography */}
+          <radialGradient id="gc-backwall-aura" cx="50%" cy="46%" r="52%">
+            <stop offset="0%" stopColor="#2d81ff" stopOpacity="0.14" />
+            <stop offset="52%" stopColor="#74aaff" stopOpacity="0.05" />
+            <stop offset="100%" stopColor="#07080b" stopOpacity="0" />
+          </radialGradient>
+
           {/* Subtle architectural concrete micro-grain */}
           <filter id="gc-concrete-noise" x="0%" y="0%" width="100%" height="100%">
             <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="2" seed="7" result="noise" />
@@ -206,11 +198,11 @@ function AtriumCrossedLightBackdrop({ pointerSvg }: AtriumBackdropProps) {
             </feComponentTransfer>
           </filter>
 
-          <filter id="gc-atrium-blur" x="-18%" y="-18%" width="136%" height="136%">
-            <feGaussianBlur stdDeviation="16" />
+          <filter id="gc-atrium-blur" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="30" />
           </filter>
           <filter id="gc-floor-blur" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="8" />
+            <feGaussianBlur stdDeviation="10" />
           </filter>
 
           {/* Colored museum spotlight gradients */}
@@ -270,6 +262,15 @@ function AtriumCrossedLightBackdrop({ pointerSvg }: AtriumBackdropProps) {
           <clipPath id="gc-floor-clip">
             <polygon points="0,705 460,605 980,605 1440,705 1440,800 0,800" />
           </clipPath>
+          <clipPath id="gc-backwall-clip">
+            <rect x="460" y="160" width="520" height="445" />
+          </clipPath>
+          <clipPath id="gc-leftwall-clip">
+            <polygon points="0,0 460,210 460,605 0,705" />
+          </clipPath>
+          <clipPath id="gc-rightwall-clip">
+            <polygon points="1440,0 980,210 980,605 1440,705" />
+          </clipPath>
           <clipPath id="gc-front-cols-clip">
             <polygon points="334,26 378,26 398,48 398,640 378,648 334,648" />
             <polygon points="1062,26 1106,26 1106,648 1062,648 1042,640 1042,48" />
@@ -279,15 +280,19 @@ function AtriumCrossedLightBackdrop({ pointerSvg }: AtriumBackdropProps) {
         {/* Full-width side aisles & back wall meeting cleanly at rear columns (460..980, y=605) */}
         <polygon points="0,0 460,210 460,605 0,705" fill="url(#gc-wall-l)" />
         <polygon points="1440,0 980,210 980,605 1440,705" fill="url(#gc-wall-r)" />
-        {/* Back alcove wall between rear columns */}
+        {/* Back alcove wall between rear columns + subtle luminous gallery aura */}
         <rect x="460" y="210" width="520" height="395" fill="#07080b" />
+        <rect x="460" y="210" width="520" height="395" fill="url(#gc-backwall-aura)" className="gc-beam-breathe-a" />
 
-        {/* 3D Mezzanine balcony beams with lit soffits */}
+        {/* 3D Mezzanine balcony beams with lit soffits & architectural LED strips */}
         <g>
           <polygon points="0,165 352,272 352,338 0,286" fill="#171b23" stroke="rgba(147,197,253,0.16)" strokeWidth="0.8" />
           <polygon points="0,286 352,338 332,350 0,305" fill="#0a0c10" />
+          <line x1="0" y1="286" x2="352" y2="338" stroke="#74aaff" strokeWidth="1.2" opacity="0.55" className="gc-led-accent" />
+
           <polygon points="1440,165 1088,272 1088,338 1440,286" fill="#1b1815" stroke="rgba(253,230,138,0.14)" strokeWidth="0.8" />
           <polygon points="1440,286 1088,338 1108,350 1440,305" fill="#0b0a09" />
+          <line x1="1440" y1="286" x2="1088" y2="338" stroke="#fde68a" strokeWidth="1.2" opacity="0.48" className="gc-led-accent" />
         </g>
 
         {/* Twin recessed skylights with deep concrete reveals */}
@@ -301,10 +306,40 @@ function AtriumCrossedLightBackdrop({ pointerSvg }: AtriumBackdropProps) {
           <polygon points="1162,0 1042,136 1042,150 1172,136" fill="#423526" opacity="0.7" />
         </g>
 
-        {/* Crossing volumetric light beams (cool blue & warm tungsten) */}
+        {/* Crossing volumetric light beams with soft atmospheric diffusion & breathing */}
         <g style={{ mixBlendMode: 'screen' }} filter="url(#gc-atrium-blur)">
-          <polygon points="348,140 426,140 1055,668 885,668" fill="url(#gc-atrium-blue)" />
-          <polygon points="1092,140 1014,140 555,668 385,668" fill="url(#gc-atrium-warm)" />
+          <polygon points="338,136 436,136 1068,672 868,672" fill="url(#gc-atrium-blue)" className="gc-beam-breathe-a" />
+          <polygon points="1102,136 1004,136 572,672 372,672" fill="url(#gc-atrium-warm)" className="gc-beam-breathe-b" />
+        </g>
+
+        {/* Suspended dust motes catching the crossing light beams */}
+        <g style={{ mixBlendMode: 'screen' }}>
+          {[
+            { cx: 430, cy: 235, r: 1.4, fill: '#bae6fd', delay: '0s', dur: '11s' },
+            { cx: 495, cy: 310, r: 1.1, fill: '#e0f2fe', delay: '1.8s', dur: '13s' },
+            { cx: 560, cy: 265, r: 1.6, fill: '#bae6fd', delay: '3.2s', dur: '10s' },
+            { cx: 615, cy: 385, r: 1.2, fill: '#e0f2fe', delay: '0.7s', dur: '14s' },
+            { cx: 690, cy: 340, r: 1.5, fill: '#fef3c7', delay: '2.4s', dur: '12s' },
+            { cx: 745, cy: 420, r: 1.3, fill: '#e0f2fe', delay: '4.1s', dur: '11s' },
+            { cx: 810, cy: 295, r: 1.6, fill: '#fde68a', delay: '1.1s', dur: '13s' },
+            { cx: 875, cy: 365, r: 1.2, fill: '#fef3c7', delay: '2.9s', dur: '10s' },
+            { cx: 930, cy: 255, r: 1.4, fill: '#fde68a', delay: '0.4s', dur: '12s' },
+            { cx: 995, cy: 330, r: 1.1, fill: '#fef3c7', delay: '3.6s', dur: '14s' },
+            { cx: 515, cy: 485, r: 1.4, fill: '#fde68a', delay: '1.5s', dur: '11s' },
+            { cx: 645, cy: 525, r: 1.2, fill: '#bae6fd', delay: '2.7s', dur: '13s' },
+            { cx: 785, cy: 510, r: 1.5, fill: '#bae6fd', delay: '0.9s', dur: '12s' },
+            { cx: 895, cy: 470, r: 1.3, fill: '#fde68a', delay: '3.1s', dur: '10s' },
+          ].map((m, idx) => (
+            <circle
+              key={`mote-${idx}`}
+              cx={m.cx}
+              cy={m.cy}
+              r={m.r}
+              fill={m.fill}
+              className="gc-dust-mote"
+              style={{ animationDelay: m.delay, animationDuration: m.dur }}
+            />
+          ))}
         </g>
 
         {/* Full-width glossy concrete floor extending to the back wall & side walls */}
@@ -317,9 +352,9 @@ function AtriumCrossedLightBackdrop({ pointerSvg }: AtriumBackdropProps) {
             <polygon points="1042,640 1106,648 1122,800 1048,800" fill="#29221a" />
           </g>
 
-          {/* Crossing light pools on floor */}
-          <ellipse cx="940" cy="672" rx="175" ry="34" fill="url(#gc-pool-blue)" />
-          <ellipse cx="500" cy="672" rx="175" ry="34" fill="url(#gc-pool-warm)" />
+          {/* Crossing light pools on floor breathing in sync with skylight beams */}
+          <ellipse cx="940" cy="672" rx="185" ry="36" fill="url(#gc-pool-blue)" className="gc-beam-breathe-a" />
+          <ellipse cx="500" cy="672" rx="185" ry="36" fill="url(#gc-pool-warm)" className="gc-beam-breathe-b" />
 
           {/* Perspective 1px concrete slab joints fading smoothly into back shadow */}
           <g stroke="url(#gc-floor-lines-fade)" strokeWidth="0.75">
@@ -351,33 +386,68 @@ function AtriumCrossedLightBackdrop({ pointerSvg }: AtriumBackdropProps) {
           <line x1="956" y1="192" x2="956" y2="608" stroke="rgba(253,230,138,0.24)" strokeWidth="0.8" />
         </g>
 
-        {/* Background spotlight impact on walls/floor (drawn BEFORE front columns so columns naturally occlude it) */}
+        {/* Background spotlight impact clipped per surface; seamY pivot guarantees zero gap between wall and floor */}
         {showMouseSpot ? (
           <g style={{ mixBlendMode: 'screen' }}>
-            <g
-              style={{
-                transformOrigin: `${targetX}px ${targetY}px`,
-                transform: `skewY(${impactSkewY}deg)`,
-              }}
-            >
-              <ellipse
-                cx={targetX}
-                cy={targetY}
-                rx={impactRx * 1.45}
-                ry={impactRy * 1.45}
-                fill="url(#gc-3d-amber-halo)"
-                filter="url(#gc-floor-blur)"
-                opacity="0.65"
-              />
-              <ellipse
-                cx={targetX}
-                cy={targetY}
-                rx={impactRx}
-                ry={impactRy}
-                fill="url(#gc-spot-circle-impact)"
-                stroke="rgba(254, 240, 138, 0.42)"
-                strokeWidth="1.2"
-              />
+            {/* Back wall (frontal circle, anchored at seamY when cursor is on floor) */}
+            <g clipPath="url(#gc-backwall-clip)">
+              <g
+                style={
+                  isOnFloor
+                    ? { transformOrigin: `${targetX}px ${seamY}px`, transform: 'scaleY(1.9)' }
+                    : undefined
+                }
+              >
+                <ellipse cx={targetX} cy={targetY} rx={82} ry={isOnFloor ? 40 : 82} fill="url(#gc-3d-amber-halo)" filter="url(#gc-floor-blur)" opacity="0.65" />
+                <ellipse cx={targetX} cy={targetY} rx={56} ry={isOnFloor ? 28 : 56} fill="url(#gc-spot-circle-impact)" stroke="rgba(254, 240, 138, 0.42)" strokeWidth="1.2" />
+              </g>
+            </g>
+
+            {/* Left wall (perspective vertical ellipse) */}
+            <g clipPath="url(#gc-leftwall-clip)">
+              <g style={{ transformOrigin: `${targetX}px ${isOnFloor ? seamY : targetY}px`, transform: isOnFloor ? 'skewY(-12deg) scaleY(2.2)' : 'skewY(-12deg)' }}>
+                <ellipse cx={targetX} cy={targetY} rx={54} ry={isOnFloor ? 36 : 96} fill="url(#gc-3d-amber-halo)" filter="url(#gc-floor-blur)" opacity="0.65" />
+                <ellipse cx={targetX} cy={targetY} rx={38} ry={isOnFloor ? 24 : 66} fill="url(#gc-spot-circle-impact)" stroke="rgba(254, 240, 138, 0.42)" strokeWidth="1.2" />
+              </g>
+            </g>
+
+            {/* Right wall (perspective vertical ellipse) */}
+            <g clipPath="url(#gc-rightwall-clip)">
+              <g style={{ transformOrigin: `${targetX}px ${isOnFloor ? seamY : targetY}px`, transform: isOnFloor ? 'skewY(12deg) scaleY(2.2)' : 'skewY(12deg)' }}>
+                <ellipse cx={targetX} cy={targetY} rx={54} ry={isOnFloor ? 36 : 96} fill="url(#gc-3d-amber-halo)" filter="url(#gc-floor-blur)" opacity="0.65" />
+                <ellipse cx={targetX} cy={targetY} rx={38} ry={isOnFloor ? 24 : 66} fill="url(#gc-spot-circle-impact)" stroke="rgba(254, 240, 138, 0.42)" strokeWidth="1.2" />
+              </g>
+            </g>
+
+            {/* Floor (anchored at exact seamY when cursor is on wall so both halves meet pixel-for-pixel at the baseboard) */}
+            <g clipPath="url(#gc-floor-clip)">
+              <g
+                style={{
+                  transformOrigin: `${targetX}px ${isOnFloor ? targetY : seamY}px`,
+                  transform: isOnFloor
+                    ? `skewY(${seamSkewY}deg)`
+                    : `skewY(${seamSkewY}deg) scaleY(0.42)`,
+                }}
+              >
+                <ellipse
+                  cx={targetX}
+                  cy={targetY}
+                  rx={wallRx * 1.45}
+                  ry={isOnFloor ? (isSideZone ? 36 : 42) : wallRy * 1.45}
+                  fill="url(#gc-3d-amber-halo)"
+                  filter="url(#gc-floor-blur)"
+                  opacity="0.65"
+                />
+                <ellipse
+                  cx={targetX}
+                  cy={targetY}
+                  rx={wallRx}
+                  ry={isOnFloor ? (isSideZone ? 24 : 28) : wallRy}
+                  fill="url(#gc-spot-circle-impact)"
+                  stroke="rgba(254, 240, 138, 0.42)"
+                  strokeWidth="1.2"
+                />
+              </g>
             </g>
           </g>
         ) : null}
@@ -442,10 +512,8 @@ function AtriumCrossedLightBackdrop({ pointerSvg }: AtriumBackdropProps) {
           })}
         </g>
 
-        {/* Central ceiling yellow spotlight: column hit (clipped to front columns) + volumetric beam */}
+        {/* Central ceiling yellow spotlight: column hit + volumetric beam + physical rotating fixture */}
         <g style={{ mixBlendMode: 'screen' }}>
-          <circle cx={spotOriginX} cy={spotOriginY} r={4.5} fill="#fde68a" opacity={showMouseSpot ? 0.95 : 0.45} />
-          <circle cx={spotOriginX} cy={spotOriginY} r={14} fill="url(#gc-3d-amber-halo)" opacity={showMouseSpot ? 0.8 : 0.3} />
           {showMouseSpot ? (
             <>
               {/* Portion of light hitting the front 3D columns directly */}
@@ -462,12 +530,36 @@ function AtriumCrossedLightBackdrop({ pointerSvg }: AtriumBackdropProps) {
                 />
               </g>
               <polygon
-                points={`${spotOriginX - 5},${spotOriginY} ${spotOriginX + 5},${spotOriginY} ${targetX + perpX * beamHalfWidth},${targetY + perpY * beamHalfWidth} ${targetX - perpX * beamHalfWidth},${targetY - perpY * beamHalfWidth}`}
+                points={`${mouthX - perpX * 8},${mouthY - perpY * 8} ${mouthX + perpX * 8},${mouthY + perpY * 8} ${targetX + perpX * beamHalfWidth},${targetY + perpY * beamHalfWidth} ${targetX - perpX * beamHalfWidth},${targetY - perpY * beamHalfWidth}`}
                 fill="url(#gc-mouse-amber-beam)"
-                filter="url(#gc-floor-blur)"
+                filter="url(#gc-atrium-blur)"
               />
             </>
           ) : null}
+        </g>
+
+        {/* Physical rotating ceiling spotlight housing */}
+        <g>
+          {/* Fixed ceiling stem & yoke mount */}
+          <rect x={spotOriginX - 10} y={10} width={20} height={6} rx={1} fill="#14161b" stroke="rgba(255,255,255,0.2)" strokeWidth="0.8" />
+          <line x1={spotOriginX} y1={16} x2={spotOriginX} y2={spotOriginY - 10} stroke="rgba(255,255,255,0.25)" strokeWidth="2.4" />
+          <circle cx={spotOriginX} cy={spotOriginY} r={3} fill="#9ca3af" />
+
+          {/* Rotating spotlight barrel pointing at target */}
+          <g transform={`translate(${spotOriginX}, ${spotOriginY}) rotate(${showMouseSpot ? spotAngleDeg : 0})`}>
+            <rect x={-10} y={-11} width={20} height={22} rx={2} fill="#16181d" stroke="rgba(255,255,255,0.26)" strokeWidth="0.9" />
+            <line x1={-9} y1={-4} x2={9} y2={-4} stroke="rgba(255,255,255,0.14)" strokeWidth="0.8" />
+            <line x1={-9} y1={2} x2={9} y2={2} stroke="rgba(255,255,255,0.14)" strokeWidth="0.8" />
+            <polygon points="-10,11 10,11 13,16 -13,16" fill="#0d0e12" stroke="rgba(253,230,138,0.45)" strokeWidth="0.9" />
+            <ellipse
+              cx={0}
+              cy={15.5}
+              rx={9.5}
+              ry={3}
+              fill={showMouseSpot ? '#fef3c7' : '#fde68a'}
+              opacity={showMouseSpot ? 0.96 : 0.45}
+            />
+          </g>
         </g>
 
         {/* Animated colored museum spotlights sweeping over the side plates */}

@@ -282,6 +282,61 @@ html.gc-pending-gallery footer {
   will-change: transform, opacity;
 }
 
+@keyframes gc-beam-breathe {
+  0%,
+  100% {
+    opacity: 0.80;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes gc-dust-float {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.18;
+  }
+  50% {
+    transform: translate3d(10px, -18px, 0);
+    opacity: 0.68;
+  }
+  100% {
+    transform: translate3d(-4px, -36px, 0);
+    opacity: 0.12;
+  }
+}
+
+@keyframes gc-led-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.78;
+  }
+}
+
+.gc-beam-breathe-a {
+  animation: gc-beam-breathe 8s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.gc-beam-breathe-b {
+  animation: gc-beam-breathe 11s ease-in-out infinite 2s;
+  will-change: opacity;
+}
+
+.gc-dust-mote {
+  animation: gc-dust-float 12s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.gc-led-accent {
+  animation: gc-led-pulse 6s ease-in-out infinite;
+  will-change: opacity;
+}
+
 /* Hide landing hero on first paint when opening a direct gallery link (?s=, ?g=, ?id=) */
 html.gc-pending-gallery #inicio,
 html.gc-pending-gallery #como-funciona,
@@ -293,7 +348,11 @@ html.gc-pending-gallery footer {
   .gc-tesseract-layer,
   .gc-tunnel-frame,
   .gc-spot-beam-a,
-  .gc-spot-beam-b {
+  .gc-spot-beam-b,
+  .gc-beam-breathe-a,
+  .gc-beam-breathe-b,
+  .gc-dust-mote,
+  .gc-led-accent {
     animation: none;
   }
 }

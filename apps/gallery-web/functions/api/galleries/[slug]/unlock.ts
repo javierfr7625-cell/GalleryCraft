@@ -32,10 +32,10 @@ export async function onRequestPost(context: PagesContext<{ slug: string }>): Pr
   }
 
   const row = await context.env.DB.prepare(
-    'SELECT manifest_json, edit_password_hash FROM galleries WHERE slug = ?1'
+    'SELECT manifest_json, edit_password_hash, client_password_hash FROM galleries WHERE slug = ?1'
   )
     .bind(slug)
-    .first<{ manifest_json: string; edit_password_hash: string | null }>();
+    .first<{ manifest_json: string; edit_password_hash: string | null; client_password_hash: string | null }>();
 
   if (!row) {
     return jsonResponse({ error: `No se encontró ninguna galería "/g/${slug}".` }, 404);
@@ -64,5 +64,6 @@ export async function onRequestPost(context: PagesContext<{ slug: string }>): Pr
     slug,
     url: `${origin}/g/${slug}`,
     manifest,
+    hasClientPassword: Boolean(row.client_password_hash),
   });
 }

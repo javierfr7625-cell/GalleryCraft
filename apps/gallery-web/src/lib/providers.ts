@@ -24,6 +24,23 @@ export interface UnlockGalleryResponse {
   slug: string;
   url: string;
   manifest: GalleryManifest;
+  hasClientPassword?: boolean;
+}
+
+export class GalleryLockedError extends Error {
+  readonly slug: string;
+  readonly title: string;
+  readonly date: string;
+  readonly provider: string;
+
+  constructor(payload: { slug: string; title: string; date: string; provider: string; error?: string }) {
+    super(payload.error || 'Esta galería está protegida con PIN.');
+    this.name = 'GalleryLockedError';
+    this.slug = payload.slug;
+    this.title = payload.title;
+    this.date = payload.date;
+    this.provider = payload.provider;
+  }
 }
 
 const SLUG_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{2,48}$/;
@@ -80,14 +97,17 @@ export async function publishGallery(
   manifest: GalleryManifest,
   editPassword: string,
   customSlug?: string,
-  driveFolderId?: string | null
+  driveFolderId?: string | null,
+  clientPassword?: string
 ): Promise<PublishGalleryResponse> {
+  const cleanClientPwd = clientPassword?.trim() ?? '';
   const response = await fetch('/api/galleries', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       manifest,
       editPassword,
+      clientPassword: cleanClientPwd.length > 0 ? cleanClientPwd : undefined,
       slug: customSlug?.trim() || undefined,
       driveFolderId: driveFolderId || undefined,
     }),
@@ -121,7 +141,12 @@ export async function unlockGallery(slug: string, editPassword: string): Promise
     throw new Error(body?.error || `Error ${response.status} al desbloquear la galería.`);
   }
 
-  const data = (await response.json()) as { slug: string; url: string; manifest: unknown };
+  const data = (await response.json()) as {
+    slug: string;
+    url: string;
+    manifest: unknown;
+    hasClientPassword?: boolean;
+  };
   const validated = validateManifest(data.manifest);
   if (!validated.ok) {
     throw new Error(`El manifiesto guardado es inválido: ${validated.errors.join(' ')}`);
@@ -130,6 +155,7 @@ export async function unlockGallery(slug: string, editPassword: string): Promise
     slug: data.slug,
     url: data.url,
     manifest: validated.data,
+    hasClientPassword: Boolean(data.hasClientPassword),
   };
 }
 
@@ -140,12 +166,20 @@ export async function updateGallery(
   slug: string,
   manifest: GalleryManifest,
   editPassword: string,
-  driveFolderId?: string | null
+  driveFolderId?: string | null,
+  options?: { clientPassword?: string; removeClientPassword?: boolean }
 ): Promise<PublishGalleryResponse> {
+  const cleanClientPwd = options?.clientPassword?.trim() ?? '';
   const response = await fetch(`/api/galleries/${encodeURIComponent(slug)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ manifest, editPassword, driveFolderId: driveFolderId || undefined }),
+    body: JSON.stringify({
+      manifest,
+      editPassword,
+      driveFolderId: driveFolderId || undefined,
+      clientPassword: cleanClientPwd.length > 0 ? cleanClientPwd : undefined,
+      removeClientPassword: options?.removeClientPassword === true ? true : undefined,
+    }),
   });
 
   if (!response.ok) {
@@ -186,11 +220,61 @@ export async function fetchGalleryBySlug(slug: string, signal?: AbortSignal): Pr
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      const body = (await response.json().catch(() => null)) as {
+        locked?: boolean;
+        slug?: string;
+        title?: string;
+        date?: string;
+        provider?: string;
+        error?: string;
+      } | null;
+      if (body?.locked) {
+        throw new GalleryLockedError({
+          slug: body.slug || cleanSlug,
+          title: body.title || cleanSlug,
+          date: body.date || '',
+          provider: body.provider || 'gdrive',
+          error: body.error,
+        });
+      }
+    }
     throw new Error(
       response.status === 404
         ? `No se encontró ninguna galería con el enlace "/g/${cleanSlug}".`
         : `Error ${response.status} al cargar la galería.`
     );
+  }
+
+  const data: unknown = await response.json();
+  const validated = validateManifest(data);
+  if (!validated.ok) {
+    throw new Error(`El manifiesto guardado es inválido: ${validated.errors.join(' ')}`);
+  }
+
+  return {
+    manifest: validated.data,
+    sourceUrl,
+    kind: validated.data.provider === 'gdrive' ? 'gdrive' : 'url',
+    compactToken: cleanSlug,
+  };
+}
+
+/**
+ * Unlocks a client-password-protected gallery for viewing via POST /api/galleries/:slug/view.
+ */
+export async function unlockClientGallery(slug: string, clientPassword: string): Promise<LoadManifestResult> {
+  const cleanSlug = slug.trim();
+  const sourceUrl = `/api/galleries/${encodeURIComponent(cleanSlug)}/view`;
+  const response = await fetch(sourceUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clientPassword }),
+  });
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error || `Error ${response.status} al desbloquear la galería.`);
   }
 
   const data: unknown = await response.json();

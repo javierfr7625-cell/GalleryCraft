@@ -6,12 +6,19 @@ import {
   Download,
   Heart,
   LayoutGrid,
+  Lock,
   Share2,
 } from 'lucide-react';
 import { DEMO_MANIFEST } from '../lib/demo';
 import { loadFavorites, saveFavorites } from '../lib/favorites';
 import { useLang } from '../lib/i18n';
-import { extractGallerySlug, fetchGalleryBySlug, fetchManifest } from '../lib/providers';
+import {
+  extractGallerySlug,
+  fetchGalleryBySlug,
+  fetchManifest,
+  GalleryLockedError,
+  unlockClientGallery,
+} from '../lib/providers';
 import { findCoverPhoto, flattenPhotos, galleryKey } from '../lib/schema';
 import { encodeShortLink } from '../lib/shortlink';
 import {
@@ -52,6 +59,15 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
   const [loading, setLoading] = useState<boolean>(() => !demoMode && hasGalleryQueryParams());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [galleryActive, setGalleryActive] = useState<boolean>(() => demoMode || hasGalleryQueryParams());
+  const [lockedGallery, setLockedGallery] = useState<{
+    slug: string;
+    title: string;
+    date: string;
+    provider: string;
+  } | null>(null);
+  const [clientPasswordInput, setClientPasswordInput] = useState('');
+  const [clientUnlockError, setClientUnlockError] = useState<string | null>(null);
+  const [clientUnlocking, setClientUnlocking] = useState(false);
 
   const [activeSection, setActiveSection] = useState<string>('ALL');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -171,6 +187,17 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
           setOnlyFavorites(false);
         })
         .catch((err) => {
+          if (err instanceof GalleryLockedError) {
+            setLockedGallery({
+              slug: err.slug,
+              title: err.title,
+              date: err.date,
+              provider: err.provider,
+            });
+            setGalleryActive(true);
+            setLoadError(null);
+            return;
+          }
           setGalleryActive(false);
           setLoadError(err instanceof Error ? err.message : 'No se pudo cargar la galería.');
         })
@@ -347,6 +374,108 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
           });
         }}
       />
+    );
+  }
+
+  const handleClientUnlock = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!lockedGallery) return;
+    if (clientPasswordInput.length < 4) {
+      setClientUnlockError(
+        isEs
+          ? 'Introduce el PIN de acceso (mínimo 4 caracteres).'
+          : 'Enter the access PIN (min. 4 characters).'
+      );
+      return;
+    }
+
+    setClientUnlocking(true);
+    setClientUnlockError(null);
+    try {
+      const result = await unlockClientGallery(lockedGallery.slug, clientPasswordInput);
+      setManifest(result.manifest);
+      setSourceId(lockedGallery.slug);
+      setSourceBadge(result.manifest.provider.toUpperCase());
+      setLockedGallery(null);
+      setClientPasswordInput('');
+      setActiveSection('ALL');
+      setOnlyFavorites(false);
+    } catch (err) {
+      setClientUnlockError(
+        err instanceof Error ? err.message : isEs ? 'PIN incorrecto.' : 'Incorrect PIN.'
+      );
+    } finally {
+      setClientUnlocking(false);
+    }
+  };
+
+  if (lockedGallery && !manifest) {
+    return (
+      <div className="min-h-svh bg-[var(--bg)] text-[var(--ink)]">
+        <TopBar activeRoute="gallery" />
+        <main className="mx-auto flex min-h-[calc(100svh-var(--topbar-h))] max-w-md flex-col items-center justify-center px-4 py-12">
+          <form
+            onSubmit={(e) => void handleClientUnlock(e)}
+            className="w-full space-y-5 border border-[var(--line-strong)] bg-[var(--panel)] p-6 sm:p-8"
+          >
+            <div className="flex flex-col items-center text-center">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent-ink)]">
+                <Lock size={20} strokeWidth={1.75} aria-hidden="true" />
+              </div>
+              <p className="hud-label text-[10px] text-[var(--accent-ink)]">
+                {isEs ? 'Galería protegida' : 'Protected gallery'}
+              </p>
+              <h1 className="mt-2 font-display text-2xl uppercase tracking-[0.04em] text-[var(--ink-strong)]">
+                {lockedGallery.title}
+              </h1>
+              <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
+                {isEs
+                  ? 'Introduce el PIN que te compartió el fotógrafo para ver y descargar las fotos.'
+                  : 'Enter the PIN shared by the photographer to view and download the photos.'}
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <input
+                type="text"
+                name="gallery-client-access"
+                autoComplete="off"
+                autoFocus
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-form-type="other"
+                value={clientPasswordInput}
+                onChange={(e) => setClientPasswordInput(e.target.value)}
+                placeholder={isEs ? 'PIN de acceso' : 'Access PIN'}
+                className="gc-masked-input w-full rounded-[3px] border border-[var(--line)] bg-[var(--sunken)] px-3.5 py-2.5 text-center text-sm text-[var(--ink-strong)] placeholder:text-[var(--faint)] focus:border-[var(--accent)] focus:outline-none"
+              />
+
+              {clientUnlockError ? (
+                <p
+                  role="alert"
+                  className="border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-center text-xs text-[var(--danger)]"
+                >
+                  {clientUnlockError}
+                </p>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={clientUnlocking}
+                className="hud-label h-[42px] w-full cursor-pointer rounded-[3px] border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-4 text-[var(--invert-fg)] hover:opacity-90 disabled:opacity-50"
+              >
+                {clientUnlocking
+                  ? isEs
+                    ? 'Verificando...'
+                    : 'Verifying...'
+                  : isEs
+                    ? 'Entrar a la galería'
+                    : 'Open gallery'}
+              </button>
+            </div>
+          </form>
+        </main>
+      </div>
     );
   }
 

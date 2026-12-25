@@ -41,11 +41,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     manifest?: unknown;
     slug?: unknown;
     editPassword?: unknown;
+    clientPassword?: unknown;
     driveFolderId?: unknown;
   };
 
   if (!isValidEditPassword(envelope.editPassword)) {
     return jsonResponse({ error: 'Asigna una contraseña de edición de al menos 4 caracteres.' }, 400);
+  }
+
+  const rawClientPassword = typeof envelope.clientPassword === 'string' ? envelope.clientPassword : '';
+  if (rawClientPassword.length > 0 && !isValidEditPassword(rawClientPassword)) {
+    return jsonResponse({ error: 'El PIN de acceso para clientes debe tener al menos 4 caracteres.' }, 400);
   }
 
   const driveFolderId =
@@ -102,11 +108,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   const passwordHash = await hashEditPassword(envelope.editPassword);
+  const clientPasswordHash = rawClientPassword.length > 0 ? await hashEditPassword(rawClientPassword) : null;
   const manifestJson = JSON.stringify(manifest);
   await env.DB.prepare(
-    'INSERT INTO galleries (slug, title, date, provider, manifest_json, edit_password_hash, drive_folder_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)'
+    'INSERT INTO galleries (slug, title, date, provider, manifest_json, edit_password_hash, client_password_hash, drive_folder_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)'
   )
-    .bind(slug, manifest.title, manifest.date, manifest.provider, manifestJson, passwordHash, driveFolderId)
+    .bind(slug, manifest.title, manifest.date, manifest.provider, manifestJson, passwordHash, clientPasswordHash, driveFolderId)
     .run();
 
   const origin = new URL(request.url).origin;

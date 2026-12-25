@@ -22,6 +22,8 @@ pub struct VaultGallery {
   pub cover_url: Option<String>,
   #[serde(default)]
   pub edit_password: Option<String>,
+  #[serde(default)]
+  pub has_client_pin: Option<bool>,
   pub updated_at: String,
 }
 
@@ -69,6 +71,11 @@ pub fn upsert_vault_entry(mut entry: VaultGallery) -> Vec<VaultGallery> {
   if entry.cover_url.as_deref().is_none_or(str::is_empty) {
     if let Some(existing) = list.iter().find(|g| g.slug == entry.slug) {
       entry.cover_url = existing.cover_url.clone();
+    }
+  }
+  if entry.has_client_pin.is_none() {
+    if let Some(existing) = list.iter().find(|g| g.slug == entry.slug) {
+      entry.has_client_pin = existing.has_client_pin;
     }
   }
   list.retain(|g| g.slug != entry.slug);

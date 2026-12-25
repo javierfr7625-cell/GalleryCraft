@@ -5,10 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
-- Added blocking Rust HTTP fetch adapters (`fetch_pcloud_shared_photos`, `fetch_nextcloud_shared_photos`, `fetch_r2_bucket_photos`, `fetch_dropbox_folder_images`) in `crates/gallery-providers` for full multi-cloud parity with the web client, and updated `README.md` / `GalleryApp.tsx` footer to `zero-media-hosting` + lightweight SQLite metadata wording.
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- Optional **client PIN lock (`client_password_hash`)** in D1 (`migrations/0004_client_password.sql`), Cloudflare Functions (`POST /api/galleries/:slug/view`, `GET/PUT /api/galleries/:slug`, `POST /api/galleries`, `POST /api/galleries/:slug/unlock`), `StudioApp.tsx` (clearly explained as separate from the photographer's edit password), `GalleryApp.tsx` (brutalist PIN gate before loading photos), and `crates/gallery-desktop/src/vault.rs` (`has_client_pin`).
+- Progressive thumbnail-to-HD loading and mobile touch pinch-to-zoom / double-tap zoom in `Lightbox.tsx`.
+- Physical rotating ceiling spotlight fixture, breathing dual-layer skylight beams, subtle mezzanine LED strips, back-wall ambient aura, floating dust motes, and corner-split `<clipPath>` spotlight projections in `LandingHome.tsx` and `tokens.css` (honoring `prefers-reduced-motion`).
+- `devGallerySlugFallback` Vite middleware in `apps/gallery-web/astro.config.mjs` so `/g/<slug>` routes work in `astro dev` alongside the `/api` proxy to production D1.
+- Blocking Rust HTTP fetch adapters (`fetch_pcloud_shared_photos`, `fetch_nextcloud_shared_photos`, `fetch_r2_bucket_photos`, `fetch_dropbox_folder_images`) in `crates/gallery-providers` for full multi-cloud parity with the web client, and updated `README.md` / `GalleryApp.tsx` footer to `zero-media-hosting` + lightweight SQLite metadata wording.
+
+### Fixed
+
 - Removed the 200ms `TopBar` / gallery sub-bar transition lag so fast scrolling never leaves a gap between headers, compacted the gallery sub-bar to a single line on mobile (`flex-nowrap`), and renamed the `.zip` action label to **Descargar / Download**.
 - Fixed `?id=<slug>` links (e.g. `/?id=gyJSKS`) returning `Manifest URL did not return valid JSON.` by routing short slugs (< 16 chars) through `fetchGalleryBySlug` in `GalleryApp.tsx`, and suppressed the initial `LandingHome` flash when opening direct gallery links (`?s=`, `?g=`, `?id=`).
-- Fixed `/g/ejemplo` 404 console error (`GalleryApp.tsx` handles `?s=ejemplo` locally with `DEMO_MANIFEST`), fixed broken `/demo/*.svg` preview thumbnails in `LandingHome.tsx` step 02, tightened mobile hero spacing (`flex-row` finder, compact typography), and replaced the hero backdrop with `AtriumCrossedLightBackdrop` (double-height brutalist concrete atrium with twin skylights, crossing cool-blue and warm-tungsten volumetric beams, 3D dual-face columns, suspended translucent plates with animated colored spotlights in `tokens.css`, a mouse-tracking central amber spotlight with 3D surface projection and front-column occlusion, and full-viewport `preserveAspectRatio="none"` scaling across desktop/tablet/mobile).
+- Fixed `/g/ejemplo` 404 console error (`GalleryApp.tsx` handles `?s=ejemplo` locally with `DEMO_MANIFEST`), fixed broken `/demo/*.svg` preview thumbnails in `LandingHome.tsx` step 02, tightened mobile hero spacing (`flex-row` finder, compact typography), and replaced the hero backdrop with `AtriumCrossedLightBackdrop`.
 
 ## [0.2.0] - 2026-12-23
 
@@ -42,7 +53,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
   - Packaged portable Windows x64 release (`GalleryCraft-Desktop-win-x64.zip`, `1.95 MB`) in `apps/gallery-web/public/downloads/` and added a direct **Desktop (Win)** download CTA in `LandingHome.tsx`.
   - Enabled `#![windows_subsystem = "windows"]` in `crates/gallery-desktop/src/main.rs` so `GalleryCraft-Desktop.exe` launches cleanly as a GUI app without opening a console (`cmd`) window.
   - Reordered `LandingHome.tsx` hero so the client finder (**Looking for a gallery?**) sits on top, followed below a subtle divider by **Are you a photographer?** (`Open Studio`, `View Example`, `Desktop (Win)`).
-  - Upgraded `Lightbox.tsx`, `DriveImage.tsx`, and `tokens.css` for mobile fullscreen viewing: replaced mobile arrow buttons with an animated swipe guide pill (`gc-swipe-hint-anim`), added live finger-tracking swipe transitions (`triggerSwipeNavigate`), preloaded the next 2 photos (plus previous 1) at `2000px`, and added a centered loading spinner (`showLoader`) while images load.
+  - Added optional **client access lock (`client_password_hash`)** in D1 (`migrations/0004_client_password.sql`), Cloudflare Functions (`POST /api/galleries/:slug/view`, `GET/PUT /api/galleries/:slug`, `POST /api/galleries`, `POST /api/galleries/:slug/unlock`), `StudioApp.tsx` (clearly explained as separate from the photographer's edit password), and `GalleryApp.tsx` (brutalist password gate before loading photos).
+- Enriched the desktop hero atrium in `LandingHome.tsx` and `tokens.css` with a physical rotating ceiling spotlight fixture, breathing dual-layer skylight beams, subtle mezzanine LED strips, back-wall ambient aura, and floating dust motes (honoring `prefers-reduced-motion`).
+- Split the desktop mouse-tracking spotlight across individual surface `<clipPath>` regions (back wall, left/right walls, and floor) in `LandingHome.tsx` so light bends realistically across room corners.
+- Added `devGallerySlugFallback` Vite middleware in `apps/gallery-web/astro.config.mjs` so `/g/<slug>` routes work in `astro dev` alongside the `/api` proxy to production D1.
+- Upgraded `Lightbox.tsx`, `DriveImage.tsx`, and `tokens.css` for mobile fullscreen viewing: replaced mobile arrow buttons with an animated swipe guide pill (`gc-swipe-hint-anim`), added live finger-tracking swipe transitions (`triggerSwipeNavigate`), preloaded the next 2 photos (plus previous 1) at `2000px`, and added a centered loading spinner (`showLoader`) while images load.
   - Added multi-provider support (**OneDrive**, **Dropbox**, **Cloudflare R2 / S3**) across schema (`schemas/gallery.schema.json`, `crates/gallery-schema`, `types.ts`, `schema.ts`), Rust (`crates/gallery-providers/src/{onedrive,dropbox,r2}.rs`), and Web/Desktop Studio (`SourcePicker.tsx`, `providers.ts`, `StudioApp.tsx`).
   - Added 1-click **Dropbox OAuth 2.0 PKCE** sign-in and folder picker for both Web (`dropbox-oauth.ts`, `PUBLIC_DROPBOX_APP_KEY`) and Desktop (`POST /local/oauth/dropbox/start` in `crates/gallery-desktop/src/server.rs`, opening system browser on loopback `127.0.0.1:48123` without storing any client secret).
   - Updated `LandingHome.tsx` hero copy to multi-cloud (removing Drive-only wording) and added visual provider badges with SVG logos for **Google Drive**, **Dropbox**, **OneDrive**, and **Cloudflare R2**; suppressed browser password-manager popups/email autofill in `StudioApp.tsx` and `UnlockDialog.tsx` via `.gc-masked-input`.

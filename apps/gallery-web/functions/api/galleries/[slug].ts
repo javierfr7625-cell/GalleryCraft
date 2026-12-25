@@ -1,5 +1,6 @@
 import { validateManifest } from '../../../src/lib/schema';
 import {
+  hashEditPassword,
   isValidEditPassword,
   isValidSlug,
   jsonResponse,
@@ -20,12 +21,34 @@ export async function onRequestGet(context: PagesContext<{ slug: string }>): Pro
     return jsonResponse({ error: 'Invalid gallery slug.' }, 400);
   }
 
-  const row = await context.env.DB.prepare('SELECT manifest_json FROM galleries WHERE slug = ?1')
+  const row = await context.env.DB.prepare(
+    'SELECT title, date, provider, manifest_json, client_password_hash FROM galleries WHERE slug = ?1'
+  )
     .bind(slug)
-    .first<{ manifest_json: string }>();
+    .first<{
+      title: string;
+      date: string;
+      provider: string;
+      manifest_json: string;
+      client_password_hash: string | null;
+    }>();
 
   if (!row) {
     return jsonResponse({ error: 'Gallery not found.' }, 404);
+  }
+
+  if (row.client_password_hash) {
+    return jsonResponse(
+      {
+        locked: true,
+        slug,
+        title: row.title,
+        date: row.date,
+        provider: row.provider,
+        error: 'Esta galería está protegida con PIN.',
+      },
+      401
+    );
   }
 
   return new Response(row.manifest_json, {
@@ -67,6 +90,8 @@ export async function onRequestPut(context: PagesContext<{ slug: string }>): Pro
   const envelope = (parsed && typeof parsed === 'object' ? parsed : {}) as {
     manifest?: unknown;
     editPassword?: unknown;
+    clientPassword?: unknown;
+    removeClientPassword?: unknown;
   };
   if (!isValidEditPassword(envelope.editPassword)) {
     return jsonResponse({ error: 'Contraseña inválida.' }, 401);
@@ -103,11 +128,32 @@ export async function onRequestPut(context: PagesContext<{ slug: string }>): Pro
       ? (envelope as { driveFolderId: string }).driveFolderId.trim()
       : null;
 
-  await context.env.DB.prepare(
-    'UPDATE galleries SET title = ?1, date = ?2, provider = ?3, manifest_json = ?4, drive_folder_id = COALESCE(?5, drive_folder_id) WHERE slug = ?6'
-  )
-    .bind(manifest.title, manifest.date, manifest.provider, JSON.stringify(manifest), folderId, slug)
-    .run();
+  const rawClientPassword = typeof envelope.clientPassword === 'string' ? envelope.clientPassword : '';
+  if (rawClientPassword.length > 0 && !isValidEditPassword(rawClientPassword)) {
+    return jsonResponse({ error: 'El PIN de acceso para clientes debe tener al menos 4 caracteres.' }, 400);
+  }
+
+  const removeClientPassword = envelope.removeClientPassword === true;
+  if (removeClientPassword) {
+    await context.env.DB.prepare(
+      'UPDATE galleries SET title = ?1, date = ?2, provider = ?3, manifest_json = ?4, drive_folder_id = COALESCE(?5, drive_folder_id), client_password_hash = NULL WHERE slug = ?6'
+    )
+      .bind(manifest.title, manifest.date, manifest.provider, JSON.stringify(manifest), folderId, slug)
+      .run();
+  } else if (rawClientPassword.length > 0) {
+    const newClientHash = await hashEditPassword(rawClientPassword);
+    await context.env.DB.prepare(
+      'UPDATE galleries SET title = ?1, date = ?2, provider = ?3, manifest_json = ?4, drive_folder_id = COALESCE(?5, drive_folder_id), client_password_hash = ?6 WHERE slug = ?7'
+    )
+      .bind(manifest.title, manifest.date, manifest.provider, JSON.stringify(manifest), folderId, newClientHash, slug)
+      .run();
+  } else {
+    await context.env.DB.prepare(
+      'UPDATE galleries SET title = ?1, date = ?2, provider = ?3, manifest_json = ?4, drive_folder_id = COALESCE(?5, drive_folder_id) WHERE slug = ?6'
+    )
+      .bind(manifest.title, manifest.date, manifest.provider, JSON.stringify(manifest), folderId, slug)
+      .run();
+  }
 
   const origin = new URL(context.request.url).origin;
   return jsonResponse({ slug, url: `${origin}/g/${slug}`, updated: true }, 200);

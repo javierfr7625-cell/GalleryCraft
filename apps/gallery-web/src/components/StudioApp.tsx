@@ -147,6 +147,9 @@ export function StudioApp() {
   // Create / Edit state
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [editPassword, setEditPassword] = useState('');
+  const [clientLockEnabled, setClientLockEnabled] = useState(false);
+  const [clientPassword, setClientPassword] = useState('');
+  const [hasExistingClientLock, setHasExistingClientLock] = useState(false);
   const [customSlug, setCustomSlug] = useState('');
   const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
@@ -538,6 +541,9 @@ export function StudioApp() {
       setHeroLayout(resolveHeroLayout(unlocked.manifest.hero_layout));
       setEditingSlug(unlocked.slug);
       setEditPassword(unlockPassword);
+      setHasExistingClientLock(Boolean(unlocked.hasClientPassword));
+      setClientLockEnabled(Boolean(unlocked.hasClientPassword));
+      setClientPassword('');
       setPublishedUrl(unlocked.url);
       setShowUnlock(false);
       setPublishError(null);
@@ -575,6 +581,9 @@ export function StudioApp() {
       if (folderIdHint) setDriveFolderId(folderIdHint);
       setEditingSlug(unlocked.slug);
       setEditPassword(savedPwd);
+      setHasExistingClientLock(Boolean(unlocked.hasClientPassword));
+      setClientLockEnabled(Boolean(unlocked.hasClientPassword));
+      setClientPassword('');
       setPublishedUrl(unlocked.url);
       setShowUnlock(false);
       setPublishError(null);
@@ -614,6 +623,9 @@ export function StudioApp() {
       setDriveFolderId(existingDialog.folderId);
       setEditingSlug(unlocked.slug);
       setEditPassword(password);
+      setHasExistingClientLock(Boolean(unlocked.hasClientPassword));
+      setClientLockEnabled(Boolean(unlocked.hasClientPassword));
+      setClientPassword('');
       setPublishedUrl(unlocked.url);
       setExistingDialog(null);
       setShowUnlock(false);
@@ -668,18 +680,47 @@ export function StudioApp() {
       setPublishError('Asigna una contraseña de edición (mínimo 4 caracteres) para poder editarla después.');
       return;
     }
+    if (clientLockEnabled && !hasExistingClientLock && clientPassword.trim().length < 4) {
+      setPublishError(
+        isEs
+          ? 'Activa el candado introduciendo un PIN para clientes de al menos 4 caracteres, o desactiva la opción.'
+          : 'Enter a client PIN (min. 4 chars) or disable the lock option.'
+      );
+      return;
+    }
+    if (clientLockEnabled && clientPassword.trim().length > 0 && clientPassword.trim().length < 4) {
+      setPublishError(
+        isEs
+          ? 'El nuevo PIN para clientes debe tener al menos 4 caracteres.'
+          : 'The new client PIN must be at least 4 characters.'
+      );
+      return;
+    }
 
     setPublishing(true);
     try {
       if (editingSlug) {
-        const result = await updateGallery(editingSlug, manifest, editPassword, driveFolderId);
+        const result = await updateGallery(editingSlug, manifest, editPassword, driveFolderId, {
+          clientPassword: clientLockEnabled ? clientPassword.trim() : undefined,
+          removeClientPassword: !clientLockEnabled && hasExistingClientLock,
+        });
         setPublishedUrl(result.url);
+        setHasExistingClientLock(clientLockEnabled);
+        setClientPassword('');
         recordRecent(result.slug, result.url, manifest.title, manifest.date, photos.length, editPassword, driveFolderId);
         notify(`Cambios guardados en /g/${result.slug}`);
       } else {
-        const result = await publishGallery(manifest, editPassword, customSlug, driveFolderId);
+        const result = await publishGallery(
+          manifest,
+          editPassword,
+          customSlug,
+          driveFolderId,
+          clientLockEnabled ? clientPassword.trim() : undefined
+        );
         setEditingSlug(result.slug);
         setPublishedUrl(result.url);
+        setHasExistingClientLock(clientLockEnabled);
+        setClientPassword('');
         recordRecent(result.slug, result.url, manifest.title, manifest.date, photos.length, editPassword, driveFolderId);
         notify(`Publicada: /g/${result.slug}`);
       }
@@ -705,6 +746,9 @@ export function StudioApp() {
       setHeroLayout(DEFAULT_HERO_LAYOUT);
       setEditingSlug(null);
       setEditPassword('');
+      setClientLockEnabled(false);
+      setClientPassword('');
+      setHasExistingClientLock(false);
       setDriveFolderId(null);
       setPublishedUrl(null);
       setConfirmDelete(false);
@@ -2870,6 +2914,80 @@ export function StudioApp() {
           </p>
 
           <div className="space-y-4">
+            {/* Optional Client Access Lock (distinct from photographer edit password) */}
+            <div className="space-y-3 rounded-[3px] border border-[var(--line)] bg-[var(--sunken)]/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <Lock size={15} className="mt-0.5 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs font-medium text-[var(--ink-strong)]">
+                      {isEs
+                        ? 'Candado con PIN para clientes (opcional)'
+                        : 'Client PIN lock (optional)'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--muted)]">
+                      {isEs ? (
+                        <>
+                          Pon un <strong>PIN</strong> para que tus clientes tengan que escribirlo al abrir el enlace.{' '}
+                          <strong>No es lo mismo que tu contraseña de edición</strong> (la de abajo es solo para ti, para editar o borrar la galería).
+                        </>
+                      ) : (
+                        <>
+                          Set a <strong>PIN</strong> that clients must enter to view the gallery.{' '}
+                          <strong>This is different from your edit password</strong> (the one below is only for you to edit or delete the gallery).
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <label className="hud-label inline-flex shrink-0 cursor-pointer items-center gap-2 text-[10px] text-[var(--ink-strong)]">
+                  <input
+                    type="checkbox"
+                    checked={clientLockEnabled}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setClientLockEnabled(next);
+                      if (!next) setClientPassword('');
+                    }}
+                    className="h-4 w-4 accent-[var(--accent)]"
+                  />
+                  <span>
+                    {clientLockEnabled
+                      ? isEs
+                        ? 'Activado'
+                        : 'Enabled'
+                      : isEs
+                        ? 'Desactivado'
+                        : 'Off'}
+                  </span>
+                </label>
+              </div>
+
+              {clientLockEnabled ? (
+                <input
+                  type="text"
+                  name="gallery-client-password"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-form-type="other"
+                  value={clientPassword}
+                  onChange={(e) => setClientPassword(e.target.value)}
+                  placeholder={
+                    hasExistingClientLock
+                      ? isEs
+                        ? 'Ya tiene PIN (escribe uno nuevo para cambiarlo)'
+                        : 'PIN active (enter a new one to change it)'
+                      : isEs
+                        ? 'PIN para tus clientes (mín. 4 caracteres)'
+                        : 'PIN for your clients (min. 4 chars)'
+                  }
+                  className="gc-masked-input w-full rounded-[3px] border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--ink-strong)] placeholder:text-[var(--faint)]"
+                />
+              ) : null}
+            </div>
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
               {!editingSlug ? (
                 <input
