@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-27
+
+### Added
+
+- Added a 150 MB disk thumbnail cache (`GET /local/thumb?url=...`, pruned to 135 MB LRU) in `crates/gallery-desktop/src/server.rs` and wired `DriveImage.tsx` to use it automatically in Desktop mode (`?desktop=1`).
+
+### Fixed
+
 - Fixed React hydration error `#418` when opening direct gallery links (`?id=`, `?s=`, `?g=`) by switching `GalleryApp` in `apps/gallery-web/src/pages/index.astro` to `client:only="react"`.
 
 ## [0.3.2] - 2026-12-27

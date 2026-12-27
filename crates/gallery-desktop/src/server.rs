@@ -18,6 +18,7 @@ use include_dir::{Dir, include_dir};
 use reqwest::Method;
 use reqwest::blocking::Client;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 use crate::vault::{VaultGallery, load_vault, remove_vault_entry, upsert_vault_entry};
 
@@ -134,6 +135,11 @@ fn handle_connection(mut stream: TcpStream, client: &Client) {
 
   if target.starts_with("/local/update/install") && method == "POST" {
     handle_local_update_install(&mut stream, client, &body);
+    return;
+  }
+
+  if target.starts_with("/local/thumb") && method == "GET" {
+    handle_local_thumb(&mut stream, client, &target);
     return;
   }
 
@@ -700,6 +706,194 @@ fn handle_local_update_install(stream: &mut TcpStream, client: &Client, body: &[
     thread::sleep(Duration::from_millis(600));
     std::process::exit(0);
   });
+}
+
+const THUMB_CACHE_MAX_BYTES: u64 = 150 * 1024 * 1024;
+const THUMB_CACHE_TARGET_BYTES: u64 = 135 * 1024 * 1024;
+const THUMB_MAX_SINGLE_BYTES: usize = 8 * 1024 * 1024;
+
+fn thumb_cache_dir() -> Option<PathBuf> {
+  env::var_os("APPDATA")
+    .or_else(|| env::var_os("HOME"))
+    .map(PathBuf::from)
+    .map(|base| base.join("GalleryCraft").join("thumb-cache"))
+}
+
+fn is_allowed_thumb_url(url: &str) -> bool {
+  let Some(rest) = url.strip_prefix("https://") else {
+    return false;
+  };
+  let host = rest
+    .split(['/', '?', '#'])
+    .next()
+    .unwrap_or("")
+    .split(':')
+    .next()
+    .unwrap_or("")
+    .to_ascii_lowercase();
+  if host.is_empty() {
+    return false;
+  }
+  matches!(
+    host.as_str(),
+    "lh3.googleusercontent.com"
+      | "drive.google.com"
+      | "www.dropbox.com"
+      | "gallerycraft.pages.dev"
+  ) || host.ends_with(".googleusercontent.com")
+    || host.ends_with(".dropboxusercontent.com")
+    || host.ends_with(".r2.dev")
+    || host.ends_with(".r2.cloudflarestorage.com")
+    || host.ends_with(".pcloud.com")
+}
+
+fn detect_image_mime(bytes: &[u8]) -> &'static str {
+  if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+    "image/jpeg"
+  } else if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+    "image/png"
+  } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+    "image/webp"
+  } else if bytes.starts_with(b"GIF8") {
+    "image/gif"
+  } else {
+    "application/octet-stream"
+  }
+}
+
+fn percent_decode_simple(input: &str) -> String {
+  let bytes = input.as_bytes();
+  let mut out = Vec::with_capacity(bytes.len());
+  let mut i = 0;
+  while i < bytes.len() {
+    if bytes[i] == b'%' && i + 2 < bytes.len() {
+      let hi = (bytes[i + 1] as char).to_digit(16);
+      let lo = (bytes[i + 2] as char).to_digit(16);
+      if let (Some(h), Some(l)) = (hi, lo) {
+        out.push((h * 16 + l) as u8);
+        i += 3;
+        continue;
+      }
+    } else if bytes[i] == b'+' {
+      out.push(b' ');
+      i += 1;
+      continue;
+    }
+    out.push(bytes[i]);
+    i += 1;
+  }
+  String::from_utf8_lossy(&out).into_owned()
+}
+
+fn prune_thumb_cache(dir: &PathBuf) {
+  let Ok(entries) = fs::read_dir(dir) else {
+    return;
+  };
+  let mut files = Vec::new();
+  let mut total: u64 = 0;
+  for entry in entries.flatten() {
+    let path = entry.path();
+    if path.extension().and_then(|e| e.to_str()) != Some("bin") {
+      continue;
+    }
+    if let Ok(meta) = entry.metadata() {
+      let len = meta.len();
+      let mtime = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+      total = total.saturating_add(len);
+      files.push((path, len, mtime));
+    }
+  }
+  if total <= THUMB_CACHE_MAX_BYTES {
+    return;
+  }
+  files.sort_by_key(|f| f.2);
+  for (path, len, _) in files {
+    if total <= THUMB_CACHE_TARGET_BYTES {
+      break;
+    }
+    if fs::remove_file(&path).is_ok() {
+      total = total.saturating_sub(len);
+    }
+  }
+}
+
+fn handle_local_thumb(stream: &mut TcpStream, client: &Client, target: &str) {
+  let query = target.split_once('?').map(|(_, q)| q).unwrap_or("");
+  let raw_url = query
+    .split('&')
+    .find_map(|pair| pair.strip_prefix("url="))
+    .map(percent_decode_simple)
+    .unwrap_or_default();
+
+  if !is_allowed_thumb_url(&raw_url) {
+    write_http_response(stream, 400, "text/plain; charset=utf-8", b"Disallowed thumbnail URL");
+    return;
+  }
+
+  let Some(cache_dir) = thumb_cache_dir() else {
+    write_http_response(stream, 500, "text/plain; charset=utf-8", b"Cache dir unavailable");
+    return;
+  };
+
+  let mut hasher = Sha256::new();
+  hasher.update(raw_url.as_bytes());
+  let digest = hasher.finalize();
+  let mut hex = String::with_capacity(digest.len() * 2);
+  for b in digest {
+    use std::fmt::Write as _;
+    let _ = write!(hex, "{b:02x}");
+  }
+  let file_path = cache_dir.join(format!("{hex}.bin"));
+
+  if let Ok(cached) = fs::read(&file_path) {
+    if !cached.is_empty() {
+      write_cached_image_response(stream, detect_image_mime(&cached), &cached);
+      return;
+    }
+  }
+
+  let resp = match client
+    .get(&raw_url)
+    .header("Referer", "")
+    .header("User-Agent", format!("GalleryCraft-Desktop/{}", env!("CARGO_PKG_VERSION")))
+    .send()
+  {
+    Ok(r) if r.status().is_success() => r,
+    Ok(r) => {
+      let status = r.status().as_u16();
+      write_http_response(stream, status, "text/plain; charset=utf-8", b"Upstream thumbnail error");
+      return;
+    }
+    Err(_) => {
+      write_http_response(stream, 502, "text/plain; charset=utf-8", b"Failed to fetch thumbnail");
+      return;
+    }
+  };
+
+  let Ok(bytes) = resp.bytes() else {
+    write_http_response(stream, 502, "text/plain; charset=utf-8", b"Failed to read thumbnail");
+    return;
+  };
+  let mime = detect_image_mime(&bytes);
+
+  if bytes.len() <= THUMB_MAX_SINGLE_BYTES {
+    let _ = fs::create_dir_all(&cache_dir);
+    if fs::write(&file_path, &bytes).is_ok() {
+      prune_thumb_cache(&cache_dir);
+    }
+  }
+
+  write_cached_image_response(stream, mime, &bytes);
+}
+
+fn write_cached_image_response(stream: &mut TcpStream, content_type: &str, body: &[u8]) {
+  let header = format!(
+    "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: public, max-age=604800\r\nConnection: close\r\n\r\n",
+    body.len()
+  );
+  let _ = stream.write_all(header.as_bytes());
+  let _ = stream.write_all(body);
+  let _ = stream.flush();
 }
 
 fn mime_for_path(path: &str) -> &'static str {

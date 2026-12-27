@@ -63,7 +63,12 @@ export function DriveImage({
     };
   }, [src, photoId]);
 
-  const currentSrc = candidates[Math.min(attempt, candidates.length - 1)] ?? src;
+  const rawSrc = candidates[Math.min(attempt, candidates.length - 1)] ?? src;
+  const isDesktop = typeof window !== 'undefined' && window.location.search.includes('desktop=1');
+  const currentSrc =
+    isDesktop && rawSrc.startsWith('https://')
+      ? `/local/thumb?url=${encodeURIComponent(rawSrc)}`
+      : rawSrc;
 
   useEffect(() => {
     const img = imgRef.current;
