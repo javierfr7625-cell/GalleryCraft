@@ -5,8 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
-- Added Desktop download context menu in the `LandingHome.tsx` hero button allowing users to pick between the Windows installer (`GalleryCraft-Desktop-Setup.exe`) and the portable archive (`GalleryCraft-Desktop-win-x64.zip`).
+## [0.3.1] - 2026-12-27
+
+### Fixed
+
+- Embedded `GALLERYCRAFT_GDRIVE_CLIENT_ID`, `GALLERYCRAFT_GDRIVE_CLIENT_SECRET`, and `GALLERYCRAFT_DROPBOX_APP_KEY` during the Windows desktop release build so Google Drive and Dropbox OAuth work out of the box without manual `config.json` setup.
+- Regenerated `crates/gallery-desktop/assets/icon.ico` as a standard multi-resolution ICO (`16`, `32`, `48`, `64`, `128`, `256` px) so the installer and taskbar display the GalleryCraft logo reliably.
+
+### Added
+
 - Added Desktop auto-update check & silent installer endpoints (`/local/update/check`, `/local/update/install`) in `crates/gallery-desktop/src/server.rs`, update banner in `StudioApp.tsx`, and per-user Inno Setup installer script `installer/gallerycraft.iss` (`GalleryCraft-Desktop-Setup.exe`).
+- Added Desktop download context menu in the `LandingHome.tsx` hero button allowing users to pick between the Windows installer (`GalleryCraft-Desktop-Setup.exe`) and the portable archive (`GalleryCraft-Desktop-win-x64.zip`).
 
 ## [0.3.0] - 2026-12-25
 

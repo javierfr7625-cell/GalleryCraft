@@ -85,3 +85,8 @@ GalleryCraft/
 - **ALWAYS pass `--branch production`** when deploying to production (`https://gallerycraft.pages.dev`):
   `npx wrangler pages deploy dist --project-name gallerycraft --branch production` (inside `apps/gallery-web` after `npm run build`).
 - Omitting `--branch production` while on git branch `main` creates a **Preview** deployment (`main.gallerycraft.pages.dev`) instead of updating `https://gallerycraft.pages.dev`.
+
+### Release (Desktop Windows)
+
+- **ALWAYS export OAuth build-time env vars** (`GALLERYCRAFT_GDRIVE_CLIENT_ID`, `GALLERYCRAFT_GDRIVE_CLIENT_SECRET`, `GALLERYCRAFT_DROPBOX_APP_KEY`) before running `cargo build --release -p gallery-desktop` so `option_env!` embeds them (never print or commit the secret values).
+- Compile the installer with Inno Setup (`ISCC.exe installer\gallerycraft.iss`) and package `target\release\gallery-desktop.exe` as `GalleryCraft-Desktop-win-x64.zip`.

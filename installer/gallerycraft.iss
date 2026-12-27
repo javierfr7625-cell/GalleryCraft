@@ -3,7 +3,7 @@
 ; Expected release binary: target\release\gallery-desktop.exe
 
 #define MyAppName "GalleryCraft Desktop"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.3.1"
 #define MyAppPublisher "GalleryCraft"
 #define MyAppURL "https://gallerycraft.pages.dev"
 #define MyAppExeName "gallery-desktop.exe"
