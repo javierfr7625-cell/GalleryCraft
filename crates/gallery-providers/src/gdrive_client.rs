@@ -135,7 +135,7 @@ pub fn wait_for_oauth_code(port: u16, expected_state: &str) -> Result<String, Cl
           return Err(ClientError::OAuthDenied("cancelled".to_string()));
         }
 
-        if !target.starts_with("/callback") {
+        if !target.starts_with("/callback") && !target.starts_with("/oauth/callback") {
           let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
           continue;
         }

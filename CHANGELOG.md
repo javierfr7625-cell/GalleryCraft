@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-27
+
+### Fixed
+
+- Fixed Google Drive desktop OAuth hanging forever after clicking Continue in Chrome: `wait_for_oauth_code` in `crates/gallery-providers/src/gdrive_client.rs` only accepted `/callback` and returned `204 No Content` for Google's `/oauth/callback` redirect URI. It now accepts both `/callback` (Dropbox) and `/oauth/callback` (Google Drive).
+
 ## [0.3.1] - 2026-12-27
 
 ### Fixed
