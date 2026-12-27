@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
+- Fixed React hydration error `#418` when opening direct gallery links (`?id=`, `?s=`, `?g=`) by switching `GalleryApp` in `apps/gallery-web/src/pages/index.astro` to `client:only="react"`.
+
 ## [0.3.2] - 2026-12-27
 
 ### Fixed
