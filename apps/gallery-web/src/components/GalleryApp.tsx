@@ -39,6 +39,16 @@ import { TopBar } from './TopBar';
 
 type LayoutMode = 'grid' | 'masonry';
 
+function isDemoRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const p = new URLSearchParams(window.location.search);
+  const path = window.location.pathname.replace(/\/+$/, '');
+  if (path === '/g/ejemplo') return true;
+  const s = p.get('s')?.trim().toLowerCase();
+  const id = p.get('id')?.trim().toLowerCase();
+  return s === 'ejemplo' || id === 'ejemplo';
+}
+
 function hasGalleryQueryParams(): boolean {
   if (typeof window === 'undefined') return false;
   const p = new URLSearchParams(window.location.search);
@@ -56,7 +66,7 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
   const [manifest, setManifest] = useState<GalleryManifest | null>(demoMode ? DEMO_MANIFEST : null);
   const [sourceId, setSourceId] = useState(demoMode ? 'ejemplo' : '');
   const [sourceBadge, setSourceBadge] = useState<string>(demoMode ? 'DEMO' : '');
-  const [loading, setLoading] = useState<boolean>(() => !demoMode && hasGalleryQueryParams());
+  const [loading, setLoading] = useState<boolean>(() => !demoMode && !isDemoRoute() && hasGalleryQueryParams());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [galleryActive, setGalleryActive] = useState<boolean>(() => demoMode || hasGalleryQueryParams());
   const [lockedGallery, setLockedGallery] = useState<{
@@ -152,6 +162,8 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
       setGalleryActive(true);
       setActiveSection('ALL');
       setOnlyFavorites(false);
+      setLoading(false);
+      setLoadError(null);
       return;
     }
 
@@ -172,6 +184,8 @@ export function GalleryApp({ demoMode = false }: GalleryAppProps = {}) {
       setGalleryActive(true);
       setActiveSection('ALL');
       setOnlyFavorites(false);
+      setLoading(false);
+      setLoadError(null);
       return;
     }
     if (resolvedSlug) {

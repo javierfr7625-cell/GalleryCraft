@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Conv
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed example gallery (`/g/ejemplo`, `/?s=ejemplo`, `/?id=ejemplo`) getting stuck on "Cargando galería...": `GalleryApp` initialized `loading` to `true` for demo routes and never cleared it when loading `DEMO_MANIFEST`.
+
 ## [0.3.3] - 2026-12-27
 
 ### Added
